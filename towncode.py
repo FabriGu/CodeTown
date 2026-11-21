@@ -21,6 +21,7 @@ named). It shows what that session changed, and what imports it.
 
 import argparse
 import hashlib
+import json
 import os
 import queue
 import subprocess
@@ -231,6 +232,16 @@ def _browser(args):
     return webserve.serve(site, port=args.port, open_browser=not args.no_open)
 
 
+def _json(args):
+    """Print the town as JSON, for a program that draws it itself. --site names a file that
+    isn't committed yet, to be given a construction site at the front of town."""
+    model, rows, plat, _ = run(args.path)
+    v = town(model, rows, plat, args.layout, None, tuple(args.site))
+    name = os.path.basename(os.path.realpath(args.path))
+    json.dump(townjson.town(v.m, v.roads, v.describe, repo=name, model=model), sys.stdout)
+    return 0
+
+
 def _view(args):
     if args.browser:
         return _browser(args)
@@ -434,6 +445,15 @@ def _setup(args):
         return 0
     langkit.pack.download(names)
     langs.reset()
+    # download() can report a grammar fetched and leave nothing in the cache;
+    # asking for the language itself is what puts it there.
+    for name in names:
+        if not langkit.grammar_ready(name):
+            try:
+                langkit.pack.get_language(name)
+            except Exception as e:
+                print(f"{name}: {e}")
+    langs.reset()
     missing = [n for n in names if not langkit.grammar_ready(n)]
     print(f"Grammars ready: {', '.join(n for n in names if n not in missing) or 'none'}")
     print(f"Cache: {langkit.pack.cache_dir()}")
@@ -470,6 +490,11 @@ def _parser():
     cmd.add_argument("--no-open", action="store_true",
                      help="with --browser, print the address without opening a browser")
     _town_options(cmd)
+    cmd = commands.add_parser("json", help="survey a repository and print its town as JSON")
+    cmd.add_argument("path")
+    cmd.add_argument("--site", action="append", default=[], metavar="FILE",
+                     help="a new, uncommitted file to show as a construction site (repeatable)")
+    cmd.add_argument("--layout", choices=LAYOUTS, default=DISTRICTS)
     snap = commands.add_parser("snapshot", help="survey a repository and draw its town to a PNG")
     snap.add_argument("path")
     snap.add_argument("out")
@@ -495,7 +520,7 @@ def _parser():
     return parser
 
 
-COMMANDS = {"survey": _survey, "view": _view, "snapshot": _snapshot,
+COMMANDS = {"survey": _survey, "view": _view, "json": _json, "snapshot": _snapshot,
             "languages": _languages, "setup": _setup, "watch": _watch}
 
 

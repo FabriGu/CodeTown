@@ -399,9 +399,13 @@ class CommandsTest(unittest.TestCase):
         fake = types.SimpleNamespace(NAME="fake", GRAMMARS={".fk": "javascript"})
         with mock.patch.object(langs, "adapters", return_value={"fake": fake}), \
                 mock.patch.object(langkit.pack, "download", return_value=1) as download, \
+                mock.patch.object(langkit.pack, "get_language") as fetched, \
                 mock.patch.object(langs, "reset"):
+            ready = langkit.grammar_ready("javascript")
             code, text = self.run_cmd("setup")
         download.assert_called_once_with(["javascript"])
+        # A grammar download() left out of the cache is asked for by name.
+        self.assertEqual(fetched.call_count, 0 if ready else 1)
         self.assertIn("Grammars ready", text)
         self.assertEqual(code, 0 if langkit.grammar_ready("javascript") else 1)
 
