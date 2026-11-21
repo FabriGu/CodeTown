@@ -42,8 +42,10 @@ def _inspect(describe, thing):
     return {"title": title, "facts": facts, "reasons": list(reasons)}
 
 
-def _building(b, describe):
+def _building(b, describe, uses, users, members):
     return {"path": b.module, "district": b.district, "lot": [b.x, b.y, b.size],
+            "members": sorted(members.get(b.module, ())),
+            "uses": sorted(uses.get(b.module, ())), "users": sorted(users.get(b.module, ())),
             "tiers": [{"half": t.half, "z0": t.z0, "z1": t.z1, "amber": t.amber}
                       for t in b.stack],
             "glass": drawtown.window_kind(b),
@@ -51,8 +53,22 @@ def _building(b, describe):
             "inspect": _inspect(describe, b)}
 
 
-def town(tmap, roads, describe, *, repo, version=1, live=False):
+def _neighbours(tmap, model):
+    """What each building imports, what imports it, and the files it stands for when it is more
+    than one, so a view with no server to ask can light a selection and place a file itself."""
+    uses, users, members = {}, {}, {}
+    if model is not None:
+        members = {m.id: m.members for m in model.modules.values() if m.members}
+        for s, d in model.edges:
+            if s != d and s in tmap.buildings and d in tmap.buildings:
+                uses.setdefault(s, set()).add(d)
+                users.setdefault(d, set()).add(s)
+    return uses, users, members
+
+
+def town(tmap, roads, describe, *, repo, version=1, live=False, model=None):
     """Everything the browser builds once: ground, trees, buildings, warehouses and roads."""
+    uses, users, members = _neighbours(tmap, model)
     return {
         "version": version,
         "repo": repo,
@@ -66,7 +82,9 @@ def town(tmap, roads, describe, *, repo, version=1, live=False):
                        "box": list(tmap.boxes[name]) if name in tmap.boxes else None,
                        "roof": i}
                       for name, i in sorted(drawtown.roof_index(tmap).items())],
-        "buildings": [_building(b, describe) for _, b in sorted(tmap.buildings.items())],
+        "buildings": [_building(b, describe, uses, users, members)
+                      for _, b in sorted(tmap.buildings.items())],
+        "sites": [{"path": p, "tile": [x, y]} for p, (x, y) in sorted(tmap.sites.items())],
         "warehouses": [{"package": w.package, "lot": [w.x, w.y, w.size],
                         "inspect": _inspect(describe, w)}
                        for _, w in sorted(tmap.warehouses.items())],

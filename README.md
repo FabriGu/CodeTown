@@ -44,6 +44,7 @@ python3 towncode.py view PATH --session                # what the newest agent s
 python3 towncode.py watch PATH [--zoom district]       # watch agents work in the repo and its worktrees
 python3 towncode.py watch PATH --browser [--port N] [--no-open]  # 3D town in the browser, live
 python3 towncode.py watch PATH --events                # print the event stream
+python3 towncode.py json PATH [--site FILE]...         # the town as JSON, for another program to draw
 python3 towncode.py snapshot PATH out.png --zoom district --at MODULE
 python3 towncode.py snapshot PATH out.png --layout roles   # laid out by role, not folder
 python3 towncode.py snapshot PATH out.png --watch      # one frame of the current watch state

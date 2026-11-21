@@ -49,6 +49,30 @@ class TownDocumentTest(unittest.TestCase):
         x, y = tmap.sites["app/new.py"]
         self.assertEqual(doc["legend"][doc["tiles"][y][x]], "site")
 
+    def test_a_sessions_new_files_are_listed_with_their_tiles(self):
+        tmap = TownMap(self.model, Plat().update(self.model, self.rows), self.rows, self.found,
+                       sites=["app/new.py"])
+        roads = Roads(tmap, self.model, self.found)
+        doc = townjson.town(tmap, roads, Viewer(tmap, roads, self.model, self.found).describe,
+                            repo="showcase")
+        self.assertEqual(doc["sites"], [{"path": "app/new.py",
+                                         "tile": list(tmap.sites["app/new.py"])}])
+
+    def test_with_the_model_each_building_names_what_it_uses_and_what_uses_it(self):
+        doc = townjson.town(self.tmap, self.roads, self.viewer.describe, repo="showcase",
+                            model=self.model)
+        by_path = {b["path"]: b for b in doc["buildings"]}
+        linked = 0
+        for path, b in by_path.items():
+            uses, users = focus.neighbours(self.model, path)
+            self.assertEqual(b["uses"], sorted(uses & set(by_path)))
+            self.assertEqual(b["users"], sorted(users & set(by_path)))
+            linked += len(b["uses"])
+        self.assertGreater(linked, 0)
+
+    def test_without_the_model_a_building_names_no_neighbours(self):
+        self.assertTrue(all(b["uses"] == [] and b["users"] == [] for b in self.doc["buildings"]))
+
     def test_trees_are_the_town_maps(self):
         self.assertEqual({tuple(t) for t in self.doc["trees"]}, self.tmap.trees)
 

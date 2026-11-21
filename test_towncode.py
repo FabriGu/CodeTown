@@ -185,6 +185,29 @@ class TowncodeTest(unittest.TestCase):
         self.assertEqual(struct.unpack(">II", data[16:24]), (40, 30))
         self.assertEqual(untouched.differences(before, untouched.fingerprint(self.root)), {})
 
+    def town_json(self, *flags):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = towncode.main(["json", self.root, *flags])
+        return code, buf.getvalue()
+
+    def test_json_prints_the_town_and_nothing_else_and_leaves_the_repo_untouched(self):
+        before = untouched.fingerprint(self.root)
+        code, text = self.town_json()
+        self.assertEqual(code, 0)
+        doc = json.loads(text)
+        self.assertEqual(doc["repo"], os.path.basename(os.path.realpath(self.root)))
+        self.assertTrue(doc["buildings"])
+        self.assertTrue(any(b["uses"] for b in doc["buildings"]))
+        self.assertEqual(doc["sites"], [])
+        self.assertEqual(untouched.differences(before, untouched.fingerprint(self.root)), {})
+
+    def test_json_gives_each_named_new_file_a_site(self):
+        code, text = self.town_json("--site", "hub/fresh.py", "--site", "hub/other.py")
+        self.assertEqual(code, 0)
+        self.assertEqual([s["path"] for s in json.loads(text)["sites"]],
+                         ["hub/fresh.py", "hub/other.py"])
+
     def test_plain_snapshot_does_not_focus(self):
         png = os.path.join(self.out, "town.png")
         captured = []
