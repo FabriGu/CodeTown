@@ -123,10 +123,9 @@ class District:
 
 
 class Plat:
-    def __init__(self, districts=None, harbor=None, ports=False, order=()):
+    def __init__(self, districts=None, harbor=None, order=()):
         self.districts = dict(districts or {})
         self.harbor = list(harbor or [])
-        self.ports = ports
         self.order = list(order)  # left to right within a band; unlisted ones follow by name
 
     def update(self, model, rows):
@@ -241,5 +240,5 @@ def by_roles(model, rows):
             last = names[-1]
             districts[last] = District.pack(entries[last], free=0,
                                             width=districts[last].w + slack)
-    return (Plat(districts, sorted(model.externals), ports=True,
+    return (Plat(districts, sorted(model.externals),
                  order=[name for _, name, _ in order]), Rows(bands))

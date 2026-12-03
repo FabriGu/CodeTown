@@ -106,10 +106,21 @@ class TownMapTest(unittest.TestCase):
     def test_back_rows_sit_behind_front_rows(self):
         self.assertLess(self.town.boxes["core"][1], self.town.boxes["app"][1])
 
-    def test_the_harbor_is_behind_the_town(self):
-        top = min(y for _, y, _, _ in self.town.boxes.values())
+    def test_ports_dock_on_the_shore_outside_the_town(self):
         self.assertEqual(sorted(self.town.warehouses), ["flask", "yaml"])
-        self.assertTrue(all(w.y + w.size < top for w in self.town.warehouses.values()))
+        for w in self.town.warehouses.values():
+            for bx, by, bw, bh in self.town.boxes.values():
+                self.assertFalse(w.x < bx + bw and bx < w.x + w.size
+                                 and w.y < by + bh and by < w.y + w.size)
+
+    def test_many_outside_packages_do_not_stretch_the_land(self):
+        many = dict(self.model.externals, **{f"pkg{i}": ["app/main.py"] for i in range(30)})
+        self.model.externals = many
+        town = TownMap(self.model, Plat().update(self.model, self.rows), self.rows, self.found)
+        self.assertEqual(town.width, self.town.width)
+        self.assertIn("flask", town.warehouses)
+        lots = [set(w.tiles()) for w in town.warehouses.values()]
+        self.assertEqual(sum(map(len, lots)), len(set().union(*lots)))
 
     def test_entry_points_get_a_gate_and_backwards_roads_a_no_entry_sign(self):
         b = self.town.buildings

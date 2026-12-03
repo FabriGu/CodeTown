@@ -54,7 +54,8 @@ Watch only reads the repository and its worktrees; it writes only
 `watch.json` in `.survey/`.
 
 Folders are districts, modules are buildings, imports are roads and outside
-packages are warehouses in the harbor. Each building is a cake: one floor per
+packages are warehouses docked around the shore, nearest the files that import them; when
+the shore is full the least-imported are left off rather than the land growing. Each building is a cake: one floor per
 function, the biggest at the bottom, and amber for a function of 100+ lines.
 Select a building in the viewer (or name one with `--at` in a snapshot) and what
 it uses turns blue, what uses it pink, and the rest dims. `--session` keeps an agent session's changes in focus instead, with its

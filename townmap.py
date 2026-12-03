@@ -122,14 +122,14 @@ class TownMap:
         self.hall = None
         self._arrange(plat, rows)
         self._sites(sites)
-        self._harbor(plat)
+        self._harbor()
         self._avenues()
         self._districts(plat)
         if PARK in self.boxes:
             self._park()
-        if plat.ports:
-            self._shore()
-            self._ports(plat)
+        # ponytail: least-imported ports drop when the shore is full
+        self._shore()
+        self._ports(plat)
         self._surroundings()
         self.at = {}
         for b in list(self.buildings.values()) + list(self.warehouses.values()):
@@ -152,8 +152,6 @@ class TownMap:
             self.bands.append((y, y + height))
             y += height + AVENUE
         self.right = max([x + w for x, _, w, _ in self.boxes.values()] or [MARGIN + AVENUE])
-        if not plat.ports:
-            self.right = max(self.right, MARGIN + AVENUE + len(plat.harbor) * DOCK_STEP)
         self.bottom = y
         self.width = self.right + AVENUE + MARGIN
         self.height = self.bottom + MARGIN
@@ -169,19 +167,11 @@ class TownMap:
         if paths:
             self.height = self.bottom + (len(paths) - 1) // per_row * SITE_STEP + 1 + MARGIN
 
-    def _harbor(self, plat):
+    def _harbor(self):
         for x in range(self.width):
             for y in range(QUAY):
                 self.ground[(x, y)] = "water"
             self.ground[(x, QUAY)] = "quay"
-        for i, package in enumerate([] if plat.ports else plat.harbor):
-            if package is None:
-                continue
-            w = Warehouse(package, MARGIN + AVENUE + i * DOCK_STEP, WATER_ROWS,
-                          tuple(self.model.externals.get(package, ())))
-            self.warehouses[package] = w
-            for tile in w.tiles():
-                self.ground[tile] = "dock"
 
     def _park(self):
         """Paths cross the park from each avenue to a plaza in its middle, where Town Hall stands."""
