@@ -155,6 +155,11 @@ main-checkout implementer.
 
 ## Still rough
 
+- **Fixed after the round (progress/LOG.md 17): Maestro tabs.** A tab started in another project
+  that edits this repo logs under that project's Claude folder, so it was never a main-checkout
+  session and nothing moved. Any transcript naming an edit here is now that session. Left: a
+  *relative* edit path in a transcript from another project would resolve against this repo
+  (Claude's Edit and Write tools only take absolute paths, so this doesn't happen with Claude).
 - **Two sessions at once in the main checkout share one figure** (the newest transcript's). Their
   edits can't be told apart from the files.
 - **The main checkout is checked every second for 15 minutes after its session's last

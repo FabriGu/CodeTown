@@ -287,6 +287,48 @@ class MainCheckoutSessionTest(unittest.TestCase):
         self._write(self.main, "hub/b.py", 0)
         self.assertEqual([], self._changes())
 
+    def test_a_tab_started_in_another_folder_is_drawn(self):
+        # A Maestro tab: launched in another project, so Claude logs it under that folder's
+        # slug, and it edits this repo. The file changes first; the transcript names it later.
+        self._write(self.main, "hub/b.py", 0)
+        self.clock.advance(watch.HIDDEN_POLL)
+        self.assertEqual([], [e for e in self.w.poll() if e.kind == "edit"])
+        tab = os.path.join(self.home, ".claude", "projects", "-elsewhere", "tab1.jsonl")
+        write_lines(tab, [{"type": "assistant", "cwd": "/elsewhere", "message": {"content": [
+            use("Edit", file_path=os.path.join(self.main, "hub/b.py"))]}}])
+        self.clock.advance(watch.TRANSCRIPT_RESCAN)
+        first = [e for e in self.w.poll() if e.kind == "edit"]
+        self.assertEqual([("hub/b.py", "agent:tab1", "implementer", "main")],
+                         [(e.path, e.agent.id, e.agent.role, e.agent.team) for e in first])
+        # Known now: its next edit shows on the next poll, before its transcript says so.
+        self._write(self.main, "hub/a.py", 0)
+        self.clock.advance(watch.SHOWN_POLL)
+        self.assertEqual([("hub/a.py", "agent:tab1")],
+                         [(e.path, e.agent.id) for e in self.w.poll() if e.kind == "edit"])
+
+    def _tab(self, name, *uses):
+        tab = os.path.join(self.home, ".claude", "projects", "-elsewhere", f"{name}.jsonl")
+        write_lines(tab, [{"type": "assistant", "message": {"content": [u]}} for u in uses])
+        self.clock.advance(watch.TRANSCRIPT_RESCAN)
+        return [e for e in self.w.poll() if e.kind == "edit"]
+
+    def test_a_tab_that_also_read_a_worktree_still_claims_main_edits(self):
+        self._write(self.main, "hub/b.py", 0)
+        self.clock.advance(watch.HIDDEN_POLL)
+        self.w.poll()
+        got = self._tab("tab2", use("Read", file_path=os.path.join(self.wt, "hub/a.py")),
+                        use("Read", file_path=os.path.join(self.wt, "hub/b.py")),
+                        use("Edit", file_path=os.path.join(self.main, "hub/b.py")))
+        self.assertEqual([("hub/b.py", "agent:tab2")], [(e.path, e.agent.id) for e in got])
+
+    def test_a_held_change_expires(self):
+        self._write(self.main, "hub/b.py", 0)
+        self.clock.advance(watch.HIDDEN_POLL)
+        self.w.poll()
+        self.clock.advance(watch.UNCLAIMED_KEEP)
+        self.assertEqual([], self._tab("tab3", use(
+            "Edit", file_path=os.path.join(self.main, "hub/b.py"))))
+
     def test_worktree_only(self):
         self._write(self.wt, "hub/a.py", 0)
         changes = self._changes()
