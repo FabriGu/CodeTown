@@ -74,3 +74,15 @@ One line per step. Each step folder has `before.png` and `now.png`.
   at 16.7 s: 2.6 s. Each edit showed on its own (three edit stills), then it walked home.
   `demo-main-arrived.png` is that frame. `FINAL-2.png`: round 1's code on the same kind of
   session (an "agent" standing at Town Hall from its reads, nothing scaffolded) next to it.
+- **17-maestro-tabs**: fixed, found live in the owner's setup ("no figure moves"). A Maestro
+  tab is launched in one project folder and edits another repo by absolute path (today's
+  transcripts: 96 of 133 edits from tabs started in `ai-learning-videos` landed in
+  `cinzia-venture`). Claude names the transcript folder after the launch folder, and watch only
+  counted a transcript in the watched repo's own folder as a main-checkout session, so the
+  observer's changes were dropped as an editor's and only reads showed (no figure moves on a
+  read). Now any tailed transcript that names an edit in the main checkout is that session; a
+  change the observer saw first waits up to 60 s (`watch.UNCLAIMED_KEEP`) for a transcript to
+  name it; any transcript born after watch started is read from line 1. Live, with a real
+  `conductor delegate --agent claude` tab started in `~/Projects/CodeTown` editing a scratch
+  clone: 513ff0f gave two reads and no edits; now each edit showed within 1 s of the file
+  changing. Test: `test_transcripts.MainCheckoutSessionTest.test_a_tab_started_in_another_folder_is_drawn`.

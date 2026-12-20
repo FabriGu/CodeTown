@@ -33,6 +33,7 @@ MAIN_POLL = 1
 DIFF_INTERVAL = 2
 TRANSCRIPT_INTERVAL = 1
 TRANSCRIPT_RESCAN = 10
+UNCLAIMED_KEEP = 60   # a main-checkout change waits this long for a transcript to name it
 MAIN_LIVE = 15 * 60   # a main-checkout transcript written this recently is a session at work
 LEDGER_PREFIX = ".superpowers/"
 LEDGER_EXCLUDE = ":(exclude).superpowers"
@@ -390,6 +391,11 @@ class Watch:
         self._subagent_reads: dict[str, int] = {}
         self._diff_stats: dict[str, tuple[int, int]] = {}
         self._main_sessions: dict[str, tuple[Agent, str, float]] = {}
+        # A transcript in any Claude folder that named an edit in the main checkout, and when.
+        # A Maestro tab starts in one folder (its transcript lives there) and edits another repo.
+        self._main_claims: dict[str, float] = {}
+        # Main-checkout changes seen while no session was known: path -> (kind, when).
+        self._main_unclaimed: dict[str, tuple[str, float]] = {}
         self._model = model if model is not None else survey.survey(self.repo_root)
         self._tracked = set(__import__("repo").Repo(self.repo_root).files())
         self._teams, self._last_used = load_colours(self.survey_dir)
@@ -424,8 +430,7 @@ class Watch:
                     self._last_commit[wt.name] = tip
         self._init_worktrees()
         self._wt_seeded = True
-        self._own_at_start = {p for d in self._own_project_dirs()
-                              for p in glob.glob(os.path.join(d, "*.jsonl"))}
+        self._at_start = set(discover_transcripts(self.home, self.clock.time(), float("inf")))
         # The main checkout's files, so a session's edits show as they land: its transcript
         # is written once per API round, which can hold several edits.
         self._main_observer = Observer(self.repo_root)
@@ -1002,13 +1007,14 @@ class Watch:
         if now - self._last_transcript_scan >= TRANSCRIPT_RESCAN:
             self._add_transcripts(discover_transcripts(self.home, self.clock.time(), ACTIVE_SECONDS))
             self._last_transcript_scan = now
+        claimed = set()
         if now - self._last_transcript_poll >= TRANSCRIPT_INTERVAL:
             self._last_transcript_poll = now
             # A session started in the main checkout logs here: look every poll, not every
             # rescan, so its first edit is not held back 10 s. One small folder, cheap.
             for folder in self._own_project_dirs():
                 self._add_transcripts(sorted(glob.glob(os.path.join(folder, "*.jsonl"))))
-            for tail in self._transcripts.values():
+            for tpath, tail in self._transcripts.items():
                 for kind, agent, path in tail.poll():
                     if kind == "touch":
                         # Wake that worktree: its observer runs on the next poll, not in 10 s.
@@ -1017,9 +1023,14 @@ class Watch:
                         continue
                     if kind == session.READ:
                         events.append(Event("read", agent, path, now))
-                    # A change in the main checkout: its observer reports it, as it lands.
+                    else:
+                        # A change in the main checkout (a worktree's is a touch): its observer
+                        # reports it, as it lands. This transcript is now that session, whatever
+                        # folder it lives in and whichever worktree it also read.
+                        self._main_claims[tpath] = self.clock.time()
+                        claimed.add(path)
         # After the transcripts, so a session found this poll already claims its edits.
-        events.extend(self._poll_main_checkout(now))
+        events.extend(self._poll_main_checkout(now, claimed))
         return events
 
     def _project_dir(self, root):
@@ -1039,7 +1050,7 @@ class Watch:
         for path in paths:
             if path in self._transcripts:
                 continue
-            born = path not in self._own_at_start
+            born = path not in self._at_start
             try:
                 if not born and self.clock.time() - os.path.getmtime(path) >= ACTIVE_SECONDS:
                     continue
@@ -1047,7 +1058,7 @@ class Watch:
                 continue
             tail = TranscriptTail(path, self.repo_root, self._worktrees,
                                   on_subagent=self._on_subagent, worktree_paths=self._wt_paths)
-            if born and os.path.dirname(path) in self._own_project_dirs():
+            if born:
                 # Born after watch started: everything in it is new.
                 tail._offset, tail._partial = 0, ""
             self._transcripts[path] = tail
@@ -1057,7 +1068,7 @@ class Watch:
         own = self._own_project_dir
         newest, newest_m = None, self.clock.time() - MAIN_LIVE
         for path in self._transcripts:
-            if os.path.dirname(path) != own:
+            if os.path.dirname(path) != own and path not in self._main_claims:
                 continue
             try:
                 m = os.path.getmtime(path)
@@ -1069,21 +1080,29 @@ class Watch:
         return Agent(transcripts._transcript_stem_id(newest), "implementer", MAIN_TEAM, None) \
             if newest else None
 
-    def _poll_main_checkout(self, now):
+    def _poll_main_checkout(self, now, claimed=()):
         agent = self._main_session()
         events = []
         for gone in [a for a, (_ag, _p, when) in self._main_sessions.items()
                      if (agent is None or a != agent.id) and self.clock.time() - when >= MAIN_LIVE]:
             events.append(Event("leave", self._main_sessions.pop(gone)[0], None, now))
-        if now - self._last_main_obs < (SHOWN_POLL if agent else HIDDEN_POLL):
-            return events
-        self._last_main_obs = now
-        try:
-            changes = self._main_observer.poll()
-        except subprocess.CalledProcessError:
-            return events
+        t = self.clock.time()
+        self._main_unclaimed = {p: v for p, v in self._main_unclaimed.items()
+                                if t - v[1] < UNCLAIMED_KEEP}
+        # Seen before its transcript named it (a session in another Claude folder): its now.
+        changes = [(self._main_unclaimed.pop(p)[0], p) for p in claimed
+                   if p in self._main_unclaimed] if agent else []
+        if now - self._last_main_obs >= (SHOWN_POLL if agent else HIDDEN_POLL):
+            self._last_main_obs = now
+            try:
+                changes += self._main_observer.poll()
+            except subprocess.CalledProcessError:
+                pass
         if agent is None:
-            return events   # an editor, not an agent: not drawn
+            # An editor, not an agent: not drawn, unless a transcript names the file soon.
+            # ponytail: kept UNCLAIMED_KEEP s; a human save there a moment before is drawn too.
+            self._main_unclaimed.update((p, (k, t)) for k, p in changes)
+            return events
         for kind, path in changes:
             if _is_ledger_path(path):
                 continue

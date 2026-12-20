@@ -51,9 +51,11 @@ python3 scripts/demo.py REPO OUT_BASE [--editor script]
 - `*.png` is gitignored except under `progress/`.
 - AVOID `smoke_web.py` unless `~/.codex/skills/playwright/scripts/playwright_cli.sh` exists: it
   hung for 10 minutes without it (2026-12-20).
-- A main-checkout session is known from its Claude transcript (`~/.claude/projects/<cwd with
-  non-alphanumerics as ->/*.jsonl`, written in the last 15 min), and its edits come from the main
-  checkout's files. AVOID timing edits from the transcript: Claude appends once per API round,
+- A main-checkout session is known from its Claude transcript, written in the last 15 min:
+  one in the repo's own `~/.claude/projects/<cwd with non-alphanumerics as ->/`, or one in any
+  folder that names an edit in the main checkout. AVOID assuming the tab's cwd is the repo: a
+  Maestro tab starts in one project and edits another, so its transcript lives under the other
+  slug (2026-12-20, "no figure moves"). Its edits come from the main checkout's files. AVOID timing edits from the transcript: Claude appends once per API round,
   so several Edit calls arrive together, seconds late. No session, no figure (an editor).
 - A quiet worktree is polled every 10 s (`watch.HIDDEN_POLL`) unless its own Claude transcript
   names an edit, which wakes it for the next 1 s poll. Measure with `scripts/latency.py REPO`.
