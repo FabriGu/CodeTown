@@ -69,7 +69,9 @@ export const DITHER = { pixel: 1, levels: 12, strength: 1 };
 export const CAMERA = {
   fov: 35, elevation_deg: 35, azimuth_deg: 45, frame: [0.92, [-0.86, 0.84]],
   min_distance: 3, max_distance: 3, max_polar_deg: 85,
-  follow_ease: 2.5, follow_distance: 18,
+  // Following a Clawd: follow_distance tiles back when it stands, plus follow_spread tiles for
+  // each tile between it and where it is walking, so both stay in shot.
+  follow_ease: 2.2, follow_distance: 26, follow_spread: 1.5,
 };
 
 // Clawds, Town Hall, edited buildings and districts are always named. The max_buildings tallest
@@ -100,7 +102,7 @@ export const CLAWD = {
   bob_px: 1,
   // Seen from more than near tiles away a Clawd is drawn bigger, up to max_grow times, so it
   // stays findable in a wide shot. The beacon floats over its head; sizes are in voxels.
-  near: 20, max_grow: 6,
+  near: 24, max_grow: 4,
   beacon: { colour: [255, 92, 40], size: 2.6, height: 12.5, bob: 0.9, speed: 4, spin: 2 },
 };
 export const POSES = { hammer: { time: 0.5, bounces: 3, height_px: 3 },

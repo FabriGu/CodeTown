@@ -25,7 +25,7 @@ const view = { doc: null, scene: null, townGroup: null, liveGroup: null, box: nu
   windows: null, fire: null, warehouses: null, roadMeshes: [], strip: null, disc: null,
   dither: null, selected: null, live: null,
   offset: 0, clawds: new Map(), scaffoldMesh: null, sitesMesh: null, flagsMesh: null,
-  source: null, mode: L.AUTO, centres: null, places: null, labels: new Map(), labelsShown: 0, controls: null,
+  source: null, mode: L.AUTO, centres: null, places: null, home: null, labels: new Map(), labelsShown: 0, controls: null,
   drops: new Map(), dropBases: new Map(), pulses: new Map(), scaffolded: new Set(), townFetchId: 0, reconnectTimer: null };
 
 const town3d = {
@@ -575,20 +575,22 @@ function placeLabels(camera, controls) {
   view.labelsShown = keep.size;
 }
 
+// In automatic and follow modes the camera eases to the shot of its Clawd, and back to the
+// first frame when there is nobody to follow. Moving it yourself pauses that.
 function followCamera(camera, controls, dt) {
-  const rec = view.live && L.cameraClawd(view.mode, view.live);
-  if (!rec) return;
-  const obj = view.clawds.get(rec.id);
-  if (!obj) return;
+  if (view.mode.kind === "paused") return;
+  const rec = L.cameraClawd(view.mode, view.live);
+  const obj = rec && view.clawds.get(rec.id);
+  const shot = obj ? L.followShot([obj.position.x, obj.position.z], rec, LOOK.CAMERA) : view.home;
   const k = 1 - Math.exp(-LOOK.CAMERA.follow_ease * dt);
-  goal.set(obj.position.x, 0, obj.position.z);
+  goal.set(shot.x, 0, shot.z);
   delta.copy(goal).sub(controls.target).multiplyScalar(k);
   controls.target.add(delta);
   clampTarget(controls.target);
   camera.position.add(delta);
   offset.copy(camera.position).sub(controls.target);
-  const d = offset.length();
-  offset.setLength(d + (LOOK.CAMERA.follow_distance - d) * k);
+  const d = offset.length(), want = Math.min(shot.distance, controls.maxDistance);
+  offset.setLength(d + (want - d) * k);
   camera.position.copy(controls.target).add(offset);
 }
 
@@ -962,6 +964,8 @@ function makeCamera(doc, canvas) {
     span * 10);
   const controls = new OrbitControls(camera, canvas);
   controls.target.copy(frameTown(camera, townBounds(doc)));
+  view.home = { x: controls.target.x, z: controls.target.z,
+    distance: camera.position.distanceTo(controls.target) };
   controls.enableDamping = true;
   controls.screenSpacePanning = false;
   controls.minDistance = C.min_distance;

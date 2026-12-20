@@ -217,3 +217,11 @@ test("pulseAmount starts at full strength, blinks, and is over by pulse.time", (
   assert.equal(L.pulseAmount(2, pulse), 0);
   assert.equal(L.pulseAmount(-1, pulse), 0);
 });
+
+test("followShot looks at a standing Clawd, and between a walking one and where it is going", () => {
+  const camera = { follow_distance: 20, follow_spread: 1.5 };
+  assert.deepEqual(L.followShot([3.5, 4.5], { pose: "idle", path: [[0, 0], [3, 4]] }, camera),
+    { x: 3.5, z: 4.5, distance: 20 });
+  assert.deepEqual(L.followShot([0.5, 0.5], { pose: "walk", path: [[0, 0], [6, 0], [6, 8]] }, camera),
+    { x: 3.5, z: 4.5, distance: 35 });
+});

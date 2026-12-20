@@ -94,6 +94,18 @@ export function cameraClawd(mode, live) {
   return null;
 }
 
+// Where the camera should look to follow a Clawd at [x, z]: at the Clawd when it is standing,
+// and halfway to where it is walking when it has a way to go, from far enough back that both
+// the Clawd and the building it is heading for are in shot. The shot tightens as it arrives.
+export function followShot(at, rec, camera) {
+  const path = rec.path || [];
+  const end = rec.pose === "walk" && path.length ? path[path.length - 1] : null;
+  const to = end ? [end[0] + 0.5, end[1] + 0.5] : at;
+  const apart = Math.hypot(to[0] - at[0], to[1] - at[1]);
+  return { x: (at[0] + to[0]) / 2, z: (at[1] + to[1]) / 2,
+    distance: camera.follow_distance + apart * camera.follow_spread };
+}
+
 export function legend(live, mode) {
   const parts = ["0 auto", ...[...live.clawds.values()].filter((r) => r.follow != null)
     .sort((a, b) => a.follow - b.follow).map((r) => `${r.follow} ${r.team || "?"}`)];
