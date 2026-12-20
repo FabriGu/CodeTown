@@ -15,3 +15,15 @@ One line per step. Each step folder has `before.png` and `now.png`.
 - **live proof, take 2**: worked, 43 s, but 12 of them were the figure standing still before going home. `HOME_AFTER` lowered from 12 s to 8 s.
 - **live proof, final**: `demo.mp4` and `demo.gif`, 39 s. A real Claude session edits `Arduino/CompletePuppetController/CompletePuppetController.ino`, `main.py` and `src/stereo_tts.py` in a scratch clone of auto_podcast; the figure walks to each, hammers, and returns to Town Hall. `demo-edits-land.png` is the frame where the edits show.
 - **09-after**: the same three repos as `00-before`, same command. `FINAL.png` is before on top, after below.
+
+## Round 2: main-checkout sessions
+
+- **10-cause** (before any change): a Claude session in the main checkout produces no events
+  at all, for three reasons. (1) `watch.Watch` skips the main checkout everywhere: every loop
+  in `poll`, `state`, `_recompute_derived` and `_site_teams` starts with
+  `if wt.path == self.repo_root: continue`, so its `Observer` is never created and no edit is
+  ever seen there. (2) `transcripts.TranscriptTail` does read the session's JSONL, but
+  `_steps_from_line` keeps only `Read` tool calls, so the `Edit`/`Write` calls in it are thrown
+  away. (3) The reads it does emit go to an agent with role `agent`, and `crowd.Crowd.apply`
+  only moves a figure on a read when its role is `orchestrator`. On top of that, a session that
+  starts after watch waits up to `TRANSCRIPT_RESCAN` (10 s) before its JSONL is even opened.
