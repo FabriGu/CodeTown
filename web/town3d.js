@@ -25,7 +25,7 @@ const view = { doc: null, scene: null, townGroup: null, liveGroup: null, box: nu
   windows: null, fire: null, warehouses: null, roadMeshes: [], strip: null, disc: null,
   dither: null, selected: null, live: null,
   offset: 0, clawds: new Map(), scaffoldMesh: null, sitesMesh: null, flagsMesh: null,
-  source: null, mode: L.AUTO, centres: null, labels: new Map(), labelsShown: 0, controls: null,
+  source: null, mode: L.AUTO, centres: null, places: null, labels: new Map(), labelsShown: 0, controls: null,
   drops: new Map(), dropBases: new Map(), townFetchId: 0, reconnectTimer: null };
 
 const town3d = {
@@ -457,24 +457,28 @@ function labelEntry(key, className) {
     const el = document.createElement("div");
     el.className = className;
     $("labels").appendChild(el);
-    entry = { el, text: "", opacity: -1, visible: false, left: "", top: "" };
+    entry = { el, text: null, w: 0, h: 0, opacity: -1, visible: true, left: "", top: "" };
     view.labels.set(key, entry);
   }
   return entry;
 }
 
-function showLabel(entry, text, sx, sy, opacity, on) {
-  if (entry.text !== text) {
-    entry.el.textContent = text;
-    entry.text = text;
+// Measured when the text changes, so dropping covered labels needs no layout each frame.
+function labelText(entry, text) {
+  if (entry.text === text) return;
+  entry.el.textContent = text;
+  entry.text = text;
+  entry.w = entry.el.offsetWidth;
+  entry.h = entry.el.offsetHeight;
+}
+
+function showLabel(entry, sx, sy, opacity, on) {
+  if (entry.visible !== on) {
+    entry.el.style.visibility = on ? "" : "hidden";
+    entry.visible = on;
   }
-  if (!on) {
-    if (entry.visible) entry.el.style.display = "none";
-    entry.visible = false;
-    return;
-  }
-  if (entry.el.style.display === "none") entry.el.style.display = "";
-  const left = `${sx}px`, top = `${sy}px`;
+  if (!on) return;
+  const left = `${Math.round(sx)}px`, top = `${Math.round(sy)}px`;
   if (entry.left !== left) {
     entry.el.style.left = left;
     entry.left = left;
@@ -487,60 +491,77 @@ function showLabel(entry, text, sx, sy, opacity, on) {
     entry.el.style.opacity = String(opacity);
     entry.opacity = opacity;
   }
-  entry.visible = true;
 }
 
-function placeLabel(key, className, wx, wy, wz, camera, text) {
-  world.set(wx, wy, wz);
-  const dist = camera.position.distanceTo(world);
-  proj.copy(world).project(camera);
-  const behind = proj.z < -1 || proj.z > 1;
-  const w = window.innerWidth, h = window.innerHeight;
-  const sx = (proj.x * 0.5 + 0.5) * w, sy = (-proj.y * 0.5 + 0.5) * h;
-  const opacity = behind ? 0 : L.labelOpacity(dist, LOOK.LABEL.fade);
-  showLabel(labelEntry(key, className), text, sx, sy, opacity, !behind && opacity > 0);
-  return !behind && opacity > 0;
+// What to name in the town itself: every district, and the tallest buildings.
+function namedPlaces(doc) {
+  const top = (b) => b.tiers[b.tiers.length - 1].z1;
+  const districts = doc.districts.filter((d) => d.box).map((d) => ({
+    key: `d:${d.name}`, text: d.name === "(root)" ? doc.repo : `${d.name}/`, tint: LOOK.ROOFS[d.roof % LOOK.ROOFS.length],
+    at: [d.box[0] + d.box[2] / 2, LOOK.LABEL.district_lift, d.box[1] + d.box[3] / 2],
+  }));
+  const buildings = [...doc.buildings].sort((a, b) => top(b) - top(a) || (a.path < b.path ? -1 : 1))
+    .slice(0, LOOK.LABEL.max_buildings).map((b) => ({
+      key: `b:${b.path}`, path: b.path, text: b.path.split("/").pop(),
+      at: [b.lot[0] + b.lot[2] / 2, px(top(b) + LOOK.ROOF_PX) + LOOK.LABEL.lift, b.lot[1] + b.lot[2] / 2],
+    }));
+  return { districts, buildings };
 }
 
+// Labels in order of importance: Clawds, Town Hall, buildings being edited, districts, then the
+// tallest buildings. One that would cover a more important one isn't shown.
 function placeLabels(camera, controls) {
-  const want = new Set();
-  let shown = 0;
+  const wanted = [], w = window.innerWidth, h = window.innerHeight;
+  const want = (key, className, text, [wx, wy, wz], fade = null, tint = null) => {
+    world.set(wx, wy, wz);
+    const opacity = fade ? L.labelOpacity(camera.position.distanceTo(world), fade) : 1;
+    proj.copy(world).project(camera);
+    if (proj.z < -1 || proj.z > 1 || opacity <= 0) return;
+    const entry = labelEntry(key, className);
+    if (tint && entry.text === null) entry.el.style.borderColor = `rgb(${tint.join(",")})`;
+    labelText(entry, text);
+    const sx = (proj.x * 0.5 + 0.5) * w, sy = (-proj.y * 0.5 + 0.5) * h;
+    wanted.push({ key, entry, sx, sy, opacity, x: sx - entry.w / 2, y: sy - entry.h,
+      w: entry.w, h: entry.h });
+  };
+  const scaffolded = new Set();
   if (view.live) {
     for (const [id, rec] of view.live.clawds) {
       const obj = view.clawds.get(id);
-      if (!obj) continue;
-      const key = `c:${id}`;
-      want.add(key);
-      if (placeLabel(key, "label", obj.position.x, obj.position.y + LOOK.LABEL.lift,
-        obj.position.z, camera, rec.label)) shown += 1;
-    }
-    if (view.live.scaffold && view.centres) {
-      const paths = L.nearestScaffold(view.live.scaffold, view.centres,
-        [controls.target.x, controls.target.z], LOOK.LABEL.max_scaffold);
-      for (const path of paths) {
-        const [cx, cz] = view.centres.get(path);
-        const key = `s:${path}`;
-        want.add(key);
-        if (placeLabel(key, "label place", cx, LOOK.LABEL.lift, cz, camera, `● ${path}`)) {
-          shown += 1;
-        }
-      }
+      if (obj) want(`c:${id}`, "label", rec.label,
+        [obj.position.x, obj.position.y + LOOK.LABEL.lift, obj.position.z]);
     }
   }
   if (view.doc?.hall) {
-    const key = "hall";
-    want.add(key);
     const [hx, hz] = view.doc.hall;
-    if (placeLabel(key, "label place", hx + 0.5, LOOK.LABEL.lift, hz + 0.5, camera, "Town Hall")) {
-      shown += 1;
+    want("hall", "label place", "Town Hall", [hx + 0.5, LOOK.LABEL.lift, hz + 0.5]);
+  }
+  if (view.live?.scaffold && view.centres) {
+    for (const path of L.nearestScaffold(view.live.scaffold, view.centres,
+      [controls.target.x, controls.target.z], LOOK.LABEL.max_scaffold)) {
+      const [cx, cz] = view.centres.get(path);
+      scaffolded.add(path);
+      want(`s:${path}`, "label place", `● ${path}`, [cx, LOOK.LABEL.lift, cz]);
     }
   }
+  if (view.places) {
+    for (const d of view.places.districts) want(d.key, "label district", d.text, d.at, null, d.tint);
+    for (const b of view.places.buildings) {
+      if (!scaffolded.has(b.path)) want(b.key, "label building", b.text, b.at, LOOK.LABEL.fade);
+    }
+  }
+  const keep = L.uncrowded(wanted);
+  const live = new Set();
+  for (const l of wanted) {
+    live.add(l.key);
+    showLabel(l.entry, l.sx, l.sy, l.opacity, keep.has(l.key));
+  }
   for (const [key, entry] of view.labels) {
-    if (want.has(key)) continue;
+    if (live.has(key)) continue;
     entry.el.remove();
     view.labels.delete(key);
   }
-  view.labelsShown = shown;
+  view.labelsShown = keep.size;
 }
 
 function followCamera(camera, controls, dt) {
@@ -673,6 +694,7 @@ async function applyTownDoc(doc) {
   fillTownGroup(doc);
   view.doc = doc;
   view.centres = buildingCentres(doc);
+  view.places = namedPlaces(doc);
   checkKinds(doc);
   town3d.buildings = doc.buildings.length;
   town3d.warehouses = doc.warehouses.length;
@@ -1099,6 +1121,7 @@ async function start() {
   const doc = await res.json();
   view.doc = doc;
   view.centres = buildingCentres(doc);
+  view.places = namedPlaces(doc);
   checkKinds(doc);
   if (town3d.missing.length) throw new Error(`look.js doesn't define ${town3d.missing.join(", ")}`);
   $("line1").textContent = `${doc.repo}: ${doc.buildings.length} buildings, ` +

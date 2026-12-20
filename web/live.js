@@ -108,6 +108,18 @@ export function labelOpacity(distance, fade) {
   return 1 - (distance - fade.start) / (fade.end - fade.start);
 }
 
+// Which labels to show when some would cover others: boxes are {key, x, y, w, h} in screen
+// pixels, most important first, and a box is dropped if it touches one already kept.
+export function uncrowded(boxes, gap = 2) {
+  const kept = [];
+  for (const b of boxes) {
+    const hit = kept.some((k) => b.x < k.x + k.w + gap && k.x < b.x + b.w + gap
+      && b.y < k.y + k.h + gap && k.y < b.y + b.h + gap);
+    if (!hit) kept.push(b);
+  }
+  return new Set(kept.map((b) => b.key));
+}
+
 export function nearestScaffold(scaffold, centres, target, n = 8) {
   return Object.keys(scaffold).filter((p) => centres.has(p))
     .map((p) => [p, Math.hypot(centres.get(p)[0] - target[0], centres.get(p)[1] - target[1])])

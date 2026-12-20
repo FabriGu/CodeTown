@@ -197,3 +197,14 @@ test("siteBoxes keeps slabs flat and frames above them within the tile", () => {
     assert.ok(frame[2] + frame[5] / 2 <= tz + site.size + 1e-9);
   }
 });
+
+test("uncrowded keeps the most important label where two overlap", () => {
+  const boxes = [
+    { key: "clawd", x: 100, y: 100, w: 80, h: 16 },
+    { key: "covered", x: 150, y: 110, w: 80, h: 16 },
+    { key: "clear", x: 400, y: 100, w: 80, h: 16 },
+    { key: "touching", x: 181, y: 100, w: 20, h: 16 },
+  ];
+  assert.deepEqual([...L.uncrowded(boxes)].sort(), ["clawd", "clear"]);
+  assert.deepEqual([...L.uncrowded(boxes, 0)].sort(), ["clawd", "clear", "touching"]);
+});

@@ -72,7 +72,10 @@ export const CAMERA = {
   follow_ease: 2.5, follow_distance: 18,
 };
 
-export const LABEL = { fade: { start: 30, end: 70 }, lift: 0.35, max_scaffold: 8 };
+// Clawds, Town Hall, edited buildings and districts are always named. The max_buildings tallest
+// buildings are named too, fading out between fade.start and fade.end tiles from the camera.
+export const LABEL = { fade: { start: 50, end: 62 }, lift: 0.35, district_lift: 0.6,
+  max_scaffold: 8, max_buildings: 16 };
 
 // Watch. SCARVES are watch's team palette, in the order watch.json assigns them.
 export const SCARVES = [[165, 91, 91], [140, 113, 35], [165, 165, 74], [85, 89, 49],
