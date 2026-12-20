@@ -37,10 +37,13 @@ class Observer:
         for rel in self._prev:
             if rel not in now:
                 events.append(("delete", rel))
+        changed = []
         for rel, st in now.items():
             if rel not in self._prev:
-                events.append(("create", rel))
+                changed.append((st[1], "create", rel))
             elif self._prev[rel] != st:
-                events.append(("edit", rel))
+                changed.append((st[1], "edit", rel))
+        # In the order they were made, so a figure visits them in that order too.
+        events.extend((kind, rel) for _mtime, kind, rel in sorted(changed))
         self._prev = now
         return events

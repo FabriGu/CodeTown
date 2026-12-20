@@ -27,6 +27,16 @@ class ObserverTest(unittest.TestCase):
         os.remove(os.path.join(self.root, "new.py"))
         self.assertEqual(obs.poll(), [("delete", "new.py")])
 
+    def test_changes_come_in_edit_order_not_file_order(self):
+        obs = Observer(self.root)
+        obs.poll()
+        base = os.stat(os.path.join(self.root, "a.py")).st_mtime
+        for rel, later in (("pkg/b.py", 1), ("new.py", 2), ("a.py", 3)):
+            with open(os.path.join(self.root, rel), "a", encoding="utf-8") as f:
+                f.write("# edit\n")
+            os.utime(os.path.join(self.root, rel), (base + later, base + later))
+        self.assertEqual(obs.poll(), [("edit", "pkg/b.py"), ("create", "new.py"), ("edit", "a.py")])
+
     def test_ignored_files_are_never_reported(self):
         os.makedirs(os.path.join(self.root, "build"), exist_ok=True)
         with open(os.path.join(self.root, "build", "out.o"), "w", encoding="utf-8") as f:
