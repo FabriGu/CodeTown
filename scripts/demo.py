@@ -1,18 +1,22 @@
 """Record the live town while an agent edits three files in a scratch copy of a repository.
 
     python3 scripts/demo.py SOURCE_REPO OUT_BASE [--editor claude|script] [--seconds N]
+                            [--lead N]
 
 It clones SOURCE_REPO into a temporary folder (the real repository is only read by `git
 clone`), adds a worktree on branch team/claude/demo, serves the clone with `watch --browser`,
 and records the page while the editor changes three files in the worktree. `--editor claude`
 runs a real `claude -p` session there; `--editor script` appends a comment to each file itself,
-for quick checks. It writes OUT_BASE.mp4, OUT_BASE.gif, five OUT_BASE-NN.png stills and an
-OUT_BASE-editN.png still as each edit lands.
+for quick checks. Recording stops a few seconds after all three files are scaffolded and the
+figure is back at Town Hall, or after --seconds. The clip starts --lead seconds before the
+first edit shows, so the wait for the agent to start is cut. It writes OUT_BASE.mp4,
+OUT_BASE.gif and an OUT_BASE-editN.png still as each edit lands.
 
 Needs the playwright Python package with its Chromium, and ffmpeg. Run by hand.
 """
 
 import argparse
+import base64
 import json
 import os
 import shutil
@@ -63,12 +67,43 @@ def claude_edits(worktree, files):
         cwd=worktree, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
 
-def convert(webm, base):
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", webm, "-movflags", "+faststart",
-                    "-pix_fmt", "yuv420p", "-crf", "23", base + ".mp4"], check=True)
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", base + ".mp4", "-vf",
-                    "fps=12,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];"
-                    "[b][p]paletteuse=dither=bayer:bayer_scale=4", base + ".gif"], check=True)
+class Screencast:
+    """The page's own frames as JPEGs with their times. Playwright's built-in video is a
+    low-bitrate WebM that turns the town to mush."""
+
+    def __init__(self, page, folder):
+        self.folder, self.frames = folder, []
+        self.cdp = page.context.new_cdp_session(page)
+        self.cdp.on("Page.screencastFrame", self._frame)
+        self.cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 92,
+                                                "everyNthFrame": 2})
+
+    def _frame(self, event):
+        path = os.path.join(self.folder, f"{len(self.frames):06d}.jpg")
+        with open(path, "wb") as f:
+            f.write(base64.b64decode(event["data"]))
+        self.frames.append((event["metadata"]["timestamp"], path))
+        self.cdp.send("Page.screencastFrameAck", {"sessionId": event["sessionId"]})
+
+    def stop(self):
+        self.cdp.send("Page.stopScreencast")
+
+    def encode(self, base, start, end):
+        """Frames from start to end seconds after the first one, as BASE.mp4 and BASE.gif."""
+        t0 = self.frames[0][0]
+        kept = [(t - t0, path) for t, path in self.frames if start <= t - t0 <= end]
+        listing = os.path.join(self.folder, "frames.txt")
+        with open(listing, "w", encoding="utf-8") as f:
+            for (t, path), (after, _) in zip(kept, kept[1:] + [(kept[-1][0] + 0.04, "")]):
+                f.write(f"file '{path}'\nduration {max(0.001, after - t):.4f}\n")
+        quiet = ["ffmpeg", "-y", "-loglevel", "error"]
+        subprocess.run([*quiet, "-f", "concat", "-safe", "0", "-i", listing, "-vf", "fps=30",
+                        "-movflags", "+faststart", "-pix_fmt", "yuv420p", "-crf", "31", "-preset", "slow",
+                        base + ".mp4"], check=True)
+        subprocess.run([*quiet, "-i", base + ".mp4", "-vf",
+                        "fps=7,scale=420:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=64"
+                        "[p];[b][p]paletteuse=dither=none", base + ".gif"], check=True)
+        return len(kept) / max(0.001, kept[-1][0] - kept[0][0])
 
 
 def main(argv=None):
@@ -77,7 +112,9 @@ def main(argv=None):
     parser.add_argument("source")
     parser.add_argument("out_base")
     parser.add_argument("--editor", choices=("claude", "script"), default="claude")
-    parser.add_argument("--seconds", type=float, default=40.0)
+    parser.add_argument("--seconds", type=float, default=150.0, help="give up after this long")
+    parser.add_argument("--lead", type=float, default=3.0, help="seconds kept before the first edit")
+    parser.add_argument("--tail", type=float, default=3.0, help="seconds kept after it is home")
     args = parser.parse_args(argv)
     base = os.path.abspath(args.out_base)
     os.makedirs(os.path.dirname(base), exist_ok=True)
@@ -94,29 +131,35 @@ def main(argv=None):
         print("editing:", ", ".join(files), flush=True)
         with sync_playwright() as p:
             browser = shoot.launch(p)
-            page = shoot.open_town(browser, url, record_video_dir=tmp,
-                                   record_video_size=shoot.SIZE)
+            page = shoot.open_town(browser, url)
+            frames_dir = os.path.join(tmp, "frames")
+            os.makedirs(frames_dir)
+            cast = Screencast(page, frames_dir)
             began = time.monotonic()
             if args.editor == "claude":
                 claude = claude_edits(worktree, files)
-            stills = [args.seconds * k / 6 for k in range(1, 6)]
             edited = seen = 0
+            first = home = None
             while time.monotonic() - began < args.seconds:
                 elapsed = time.monotonic() - began
                 if args.editor == "script" and edited < len(files) and elapsed >= 3 + 9 * edited:
                     script_edits(worktree, files[edited:edited + 1], 0)
                     edited += 1
-                scaffolded = page.evaluate("window.town3d.report().scaffolded")
-                if scaffolded > seen:
-                    seen = scaffolded
+                now = page.evaluate("window.town3d.report()")
+                if now["scaffolded"] > seen:
+                    seen = now["scaffolded"]
+                    first = elapsed if first is None else first
                     page.screenshot(path=f"{base}-edit{seen}.png")
-                if stills and elapsed >= stills[0]:
-                    page.screenshot(path=f"{base}-{6 - len(stills):02d}.png")
-                    stills.pop(0)
-                page.wait_for_timeout(200)
+                if seen >= len(files) and now["clawds"] and now["at_hall"] == now["clawds"]:
+                    home = elapsed if home is None else home
+                    if elapsed - home >= args.tail:
+                        break
+                else:
+                    home = None
+                page.wait_for_timeout(100)
+            ended = time.monotonic() - began
             report = page.evaluate("window.town3d.report()")
-            video = page.video.path()
-            page.context.close()
+            cast.stop()
             browser.close()
         if claude:
             print("claude said:", (claude.communicate(timeout=120)[0] or "").strip()[-400:])
@@ -124,8 +167,12 @@ def main(argv=None):
                                  capture_output=True, text=True).stdout.split("\n")
         print(f"{len([c for c in changed if c])} files changed in the worktree; "
               f"{report['fps']} fps; status: {report['line1']} | {report['line2']}")
-        convert(video, base)
-        print(f"wrote {base}.mp4 and {base}.gif")
+        if first is None:
+            raise SystemExit("no edit ever showed in the town; nothing to record")
+        start = max(0.0, first - args.lead)
+        fps = cast.encode(base, start, ended)
+        print(f"first edit shown at {first:.1f}s, {'home at %.1fs' % home if home else 'never got home'}; "
+              f"wrote {base}.mp4 and {base}.gif, {ended - start:.1f}s from {fps:.0f} frames a second")
         return 0
     finally:
         if claude and claude.poll() is None:

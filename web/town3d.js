@@ -57,6 +57,8 @@ town3d.report = () => ({
   line3: $("line3").textContent,
   version: view.doc?.version ?? null,
   dropping: view.drops.size,
+  at_hall: [...(view.live?.clawds || new Map()).values()]
+    .filter((r) => L.restingAtHall(r, view.doc?.hall)).length,
 });
 window.town3d = town3d;
 
