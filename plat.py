@@ -43,6 +43,22 @@ def _overlaps(a, b):
     return ax < bx + bsize and bx < ax + asize and ay < by + bsize and by < ay + asize
 
 
+def core_out(line):
+    """A line's entries with its bigger lots in the middle, biggest at the centre, and the
+    smallest left in their own order at both ends, so a district rises to a core instead of
+    piling its towers at one end. A line of equal lots keeps its order."""
+    small = min(size for _, size, _ in line)
+    big = sorted((e for e in line if e[1] > small), key=lambda e: -e[1])
+    if not big:
+        return list(line)
+    rest = [e for e in line if e[1] == small]
+    left, right = [], []
+    for i, e in enumerate(big):
+        (left if i % 2 else right).append(e)
+    half = (len(rest) + 1) // 2
+    return rest[:half] + left[::-1] + right + rest[half:]
+
+
 @dataclass
 class District:
     w: int = 0
@@ -78,7 +94,7 @@ class District:
     def _close(self, line):
         top, height = self.h, max(size for _, size, _ in line)
         x = 0
-        for module, size, _ in line:
+        for module, size, _ in core_out(line):
             self.lots[module] = [x, top + height - size, size]
             x += size + STREET
         self.lines.append([top, height, line[0][2]])

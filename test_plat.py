@@ -225,3 +225,11 @@ class RolesLayoutTest(unittest.TestCase):
         always = {(r.kind, r.src, r.dst) for r in Roads(town, model, found).always}
         self.assertIn((CYCLE, "core/a.py", "core/b.py"), always)
         self.assertIn((BACKWARDS, "core/c.py", "core/a.py"), always)
+
+
+class CoreOutTest(unittest.TestCase):
+    def test_bigger_lots_stand_in_the_middle_of_a_line_and_equal_ones_keep_their_order(self):
+        line = [(m, s, 0) for m, s in [("a", 1), ("b", 3), ("c", 1), ("d", 2), ("e", 1), ("f", 1)]]
+        self.assertEqual([m for m, _, _ in plat.core_out(line)], ["a", "c", "d", "b", "e", "f"])
+        same = [("x", 1, 0), ("y", 1, 0), ("z", 1, 0)]
+        self.assertEqual(plat.core_out(same), same)
