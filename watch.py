@@ -18,7 +18,7 @@ from events import Agent, Event
 from observer import Observer
 from repo import GIT_ENV, GIT_FLAGS
 from session import Step, WRITE
-from transcripts import TranscriptTail, WorktreePaths, discover_transcripts
+from transcripts import MAIN_TEAM, TranscriptTail, WorktreePaths, discover_transcripts
 
 TEAM_BRANCH = re.compile(r"^team/([^/]+)/")
 LEDGER = re.compile(
@@ -32,6 +32,7 @@ MAIN_POLL = 1
 DIFF_INTERVAL = 2
 TRANSCRIPT_INTERVAL = 1
 TRANSCRIPT_RESCAN = 10
+CHANGE_KINDS = {session.EDIT: "edit", session.WRITE: "create", session.DELETE: "delete"}
 LEDGER_PREFIX = ".superpowers/"
 LEDGER_EXCLUDE = ":(exclude).superpowers"
 
@@ -387,6 +388,7 @@ class Watch:
         self._last_transcript_poll = 0.0
         self._subagent_reads: dict[str, int] = {}
         self._diff_stats: dict[str, tuple[int, int]] = {}
+        self._main_sessions: dict[str, tuple[Agent, str, float]] = {}
         self._model = model if model is not None else survey.survey(self.repo_root)
         self._tracked = set(__import__("repo").Repo(self.repo_root).files())
         self._teams, self._last_used = load_colours(self.survey_dir)
@@ -421,6 +423,8 @@ class Watch:
                     self._last_commit[wt.name] = tip
         self._init_worktrees()
         self._wt_seeded = True
+        self._own_at_start = {p for d in self._own_project_dirs()
+                              for p in glob.glob(os.path.join(d, "*.jsonl"))}
 
     def close(self):
         pool = getattr(self, "_observer_pool", None)
@@ -451,6 +455,9 @@ class Watch:
         for tail in self._transcripts.values():
             if tail._agent and tail._agent.role == "orchestrator":
                 agents.append(AgentState(tail._agent, "idle", None))
+        for agent, path, when in self._main_sessions.values():
+            if self.clock.time() - when < ACTIVE_SECONDS:
+                agents.append(AgentState(agent, "working", path))
         site_teams = self._site_teams()
         worktree_teams = {wt.name: wt.team for wt in self._worktrees
                           if wt.path != self.repo_root}
@@ -988,15 +995,62 @@ class Watch:
                 wt, interval, observer_events=obs_ev if wt.name in observer_results else None))
             self._maybe_refresh_branch(wt, now)
         if now - self._last_transcript_scan >= TRANSCRIPT_RESCAN:
-            for path in discover_transcripts(self.home, self.clock.time(), ACTIVE_SECONDS):
-                if path not in self._transcripts:
-                    self._transcripts[path] = TranscriptTail(
-                        path, self.repo_root, self._worktrees, on_subagent=self._on_subagent,
-                        worktree_paths=self._wt_paths)
+            self._add_transcripts(discover_transcripts(self.home, self.clock.time(), ACTIVE_SECONDS))
             self._last_transcript_scan = now
         if now - self._last_transcript_poll >= TRANSCRIPT_INTERVAL:
             self._last_transcript_poll = now
+            # A session started in the main checkout logs here: look every poll, not every
+            # rescan, so its first edit is not held back 10 s. One small folder, cheap.
+            for folder in self._own_project_dirs():
+                self._add_transcripts(sorted(glob.glob(os.path.join(folder, "*.jsonl"))))
             for tail in self._transcripts.values():
-                for agent, path in tail.poll():
-                    events.append(Event("read", agent, path, now))
+                for kind, agent, path in tail.poll():
+                    if kind == "touch":
+                        # Wake that worktree: its observer runs on the next poll, not in 10 s.
+                        if path:
+                            self._note_activity(path)
+                        continue
+                    events.append(self._transcript_event(kind, agent, path, now))
         return events
+
+    def _project_dir(self, root):
+        """Where Claude Code logs a session started in `root`."""
+        return os.path.join(self.home, ".claude", "projects",
+                            re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(root)))
+
+    @property
+    def _own_project_dir(self):
+        return self._project_dir(self.repo_root)
+
+    def _own_project_dirs(self):
+        return [self._own_project_dir] + [self._project_dir(wt.path) for wt in self._worktrees
+                                          if wt.path != self.repo_root]
+
+    def _add_transcripts(self, paths):
+        for path in paths:
+            if path in self._transcripts:
+                continue
+            born = path not in self._own_at_start
+            try:
+                if not born and self.clock.time() - os.path.getmtime(path) >= ACTIVE_SECONDS:
+                    continue
+            except OSError:
+                continue
+            tail = TranscriptTail(path, self.repo_root, self._worktrees,
+                                  on_subagent=self._on_subagent, worktree_paths=self._wt_paths)
+            if born and os.path.dirname(path) in self._own_project_dirs():
+                # Born after watch started: everything in it is new.
+                tail._offset, tail._partial = 0, ""
+            self._transcripts[path] = tail
+
+    def _transcript_event(self, kind, agent, path, now):
+        if kind == session.READ:
+            return Event("read", agent, path, now)
+        kind = CHANGE_KINDS[kind]
+        if kind == "create" and path in self._tracked:
+            kind = "edit"
+        if agent.team == MAIN_TEAM:
+            self._ensure_team_colour(MAIN_TEAM)
+            self._last_used[MAIN_TEAM] = self.clock.time()
+            self._main_sessions[agent.id] = (agent, path, self.clock.time())
+        return Event(kind, agent, path, now)

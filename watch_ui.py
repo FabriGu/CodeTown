@@ -5,6 +5,7 @@ import sprites
 import watch
 from drawtown import _clawd_anchor, clawd_extra_rows, clawd_palette
 from events import Agent, Event
+from transcripts import MAIN_TEAM
 
 _CLAWD_LABEL_LIFT = 8
 _HALL_LABEL_LIFT = 10
@@ -47,6 +48,8 @@ def agent_label(agent, role, team, diff_stats, review_file_count):
         return "orchestrator"
     if role == "agent" or not team:
         return "agent"
+    if team == MAIN_TEAM and not agent.worktree:
+        return "main checkout"
     if role == "reviewer":
         stem = _review_stem(agent.id)
         files = f" ({review_file_count} files)" if review_file_count else ""

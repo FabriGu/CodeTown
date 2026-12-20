@@ -97,11 +97,15 @@ def _tool_uses_from_line(line):
     return found
 
 
+MAIN_TEAM = "main"
+WATCHED = (session.READ,) + session.CHANGES
+
+
 def _steps_from_line(line, root):
     steps = []
     for name, args in _tool_uses_from_line(line):
         kind = session.TOOLS.get(name)
-        if kind != session.READ:
+        if kind not in WATCHED:
             continue
         raw = next((args[k] for k in session.PATH_KEYS if args.get(k)), None)
         if raw is None:
@@ -197,8 +201,11 @@ class TranscriptTail:
             return
         wt_name = self.worktree_paths.match_subagent(self._repo_paths)
         wt = next((w for w in self.worktrees if w.name == wt_name), None) if wt_name else None
-        self._agent = Agent(_transcript_stem_id(self.path), "agent",
-                            wt.team if wt else None, wt.name if wt else None)
+        if wt is None:
+            # Its files are in the main checkout: it is the one changing the repo there.
+            self._agent = Agent(_transcript_stem_id(self.path), "implementer", MAIN_TEAM, None)
+            return
+        self._agent = Agent(_transcript_stem_id(self.path), "agent", wt.team, wt.name)
 
     def _scan_subagents(self):
         sub_dir = os.path.join(os.path.dirname(self.path), "subagents")
@@ -242,7 +249,14 @@ class TranscriptTail:
         self._file_identity = identity
         return data
 
+    def _in_main(self, path):
+        return (self.worktree_paths.in_repo_or_worktree(path)
+                and self.worktree_paths.worktree_for_path(path) is None)
+
     def poll(self):
+        """(kind, agent, path) in transcript order: every read in the repo or a worktree, and
+        every edit, write or delete in the main checkout, and ("touch", None, worktree name) for
+        a change in a worktree, whose own observer reports it."""
         chunk = self._read_new().decode("utf-8", errors="replace")
         if not chunk and not self._partial:
             self._scan_subagents()
@@ -264,10 +278,13 @@ class TranscriptTail:
             if self._agent is None:
                 continue
             for step in _steps_from_line(line, self.repo_root):
-                if step.kind != session.READ:
-                    continue
                 if not step.path or not self.worktree_paths.in_repo_or_worktree(step.path):
                     continue
-                events.append((self._agent, self.worktree_paths.rel_for_worktree(step.path)))
+                if step.kind != session.READ and not self._in_main(step.path):
+                    # A worktree's own observer reports the change; say only where it was.
+                    events.append(("touch", None, self.worktree_paths.worktree_for_path(step.path)))
+                    continue
+                events.append((step.kind, self._agent,
+                               self.worktree_paths.rel_for_worktree(step.path)))
         self._scan_subagents()
         return events

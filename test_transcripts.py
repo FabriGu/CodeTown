@@ -7,7 +7,7 @@ import unittest
 import fixture
 import transcripts
 import watch
-from test_watch import add_worktree, temp_survey
+from test_watch import add_worktree, temp_survey, temp_wts
 
 
 def write_lines(path, entries):
@@ -56,7 +56,7 @@ class WatchTranscriptsTest(unittest.TestCase):
         self.clock.advance(1)
         reads = [e for e in w.poll() if e.kind == "read"]
         self.assertEqual(reads[0].path, "hub/a.py")
-        self.assertEqual(reads[0].agent.role, "agent")
+        self.assertEqual(reads[0].agent.role, "implementer")
         self.assertEqual(reads[0].agent.id, "agent:chat-1")
 
     def test_partial_last_line_waits_for_newline(self):
@@ -158,7 +158,7 @@ class WatchTranscriptsTest(unittest.TestCase):
         orch = [e for e in w.poll() if e.kind == "read" and e.agent.role == "orchestrator"]
         self.assertEqual(len(orch), 1)
 
-    def test_subagent_outside_worktrees_stays_plain_agent(self):
+    def test_subagent_outside_worktrees_stays_main_implementer(self):
         write_lines(self.main_transcript, [{"role": "assistant", "message": {"content": []}}])
         sub = os.path.join(os.path.dirname(self.main_transcript), "subagents", "sub1.jsonl")
         write_lines(sub, [{"role": "assistant", "message": {"content": [
@@ -170,7 +170,7 @@ class WatchTranscriptsTest(unittest.TestCase):
         self.clock.advance(1)
         reads = [e for e in w.poll() if e.kind == "read"]
         self.assertEqual(1, len(reads))
-        self.assertEqual("agent", reads[0].agent.role)
+        self.assertEqual("implementer", reads[0].agent.role)
         self.assertEqual("agent:chat-1", reads[0].agent.id)
 
     def test_new_subagent_records_read_count_for_finish(self):
@@ -202,3 +202,74 @@ class WatchTranscriptsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MainCheckoutSessionTest(unittest.TestCase):
+    """A Claude session in the main checkout is drawn from its transcript; worktrees unchanged."""
+
+    def setUp(self):
+        self.main = fixture.make_repo(self, {"hub/a.py": "x = 1\n", "hub/b.py": "y = 2\n"})
+        self.wts = temp_wts(self, self.main)
+        self.wt = add_worktree(self, self.main, os.path.join(self.wts, "w1"), "team/world/demo")
+        self.home = tempfile.mkdtemp(prefix="watch-home-")
+        self.addCleanup(shutil.rmtree, self.home)
+        self.survey = temp_survey(self)
+        self.clock = watch.FakeClock(start=1_000_000.0)
+        self.w = watch.Watch(self.main, home=self.home, clock=self.clock, survey_dir=self.survey)
+        self.addCleanup(self.w.close)
+        self.w.poll()
+
+    def _session(self, name, *uses):
+        """A transcript that appears after watch started, as `claude` run in the main checkout."""
+        path = os.path.join(self.w._own_project_dir, f"{name}.jsonl")
+        write_lines(path, [{"type": "assistant", "cwd": os.path.realpath(self.main),
+                            "message": {"content": [u]}} for u in uses])
+        return path
+
+    def _edit_worktree(self):
+        with open(os.path.join(self.wt, "hub/a.py"), "a", encoding="utf-8") as f:
+            f.write("# wt\n")
+
+    def _changes(self):
+        self.clock.advance(watch.HIDDEN_POLL)
+        return [e for e in self.w.poll() if e.kind in ("edit", "create", "delete")]
+
+    def test_main_only(self):
+        self._session("s1", use("Read", file_path=os.path.join(self.main, "hub/a.py")),
+                      use("Edit", file_path=os.path.join(self.main, "hub/b.py")),
+                      use("Write", file_path=os.path.join(self.main, "hub/new.py")))
+        changes = self._changes()
+        self.assertEqual([("edit", "hub/b.py"), ("create", "hub/new.py")],
+                         [(e.kind, e.path) for e in changes])
+        agent = changes[0].agent
+        self.assertEqual(("implementer", "main", None), (agent.role, agent.team, agent.worktree))
+        working = [a for a in self.w.state().agents if a.agent.id == agent.id]
+        self.assertEqual(["working"], [a.status for a in working])
+        self.assertIn("main", self.w.state().team_colours)
+
+    def test_worktree_only(self):
+        self._edit_worktree()
+        # A session editing the worktree is seen by the worktree's observer, not twice.
+        self._session("s2", use("Edit", file_path=os.path.join(self.wt, "hub/a.py")))
+        changes = self._changes()
+        self.assertEqual([("edit", "hub/a.py", "w1")],
+                         [(e.kind, e.path, e.agent.worktree) for e in changes])
+        self.assertFalse(any(a.agent.team == "main" for a in self.w.state().agents))
+
+    def test_both(self):
+        self._edit_worktree()
+        self._session("s3", use("Edit", file_path=os.path.join(self.main, "hub/b.py")))
+        changes = self._changes()
+        by_place = {e.agent.worktree or "main": (e.agent.role, e.path) for e in changes}
+        self.assertEqual({"w1": ("implementer", "hub/a.py"), "main": ("implementer", "hub/b.py")},
+                         by_place)
+        self.assertEqual(2, len({e.agent.id for e in changes}))
+
+    def test_old_transcript_is_not_replayed(self):
+        path = self._session("old", use("Edit", file_path=os.path.join(self.main, "hub/b.py")))
+        w = watch.Watch(self.main, home=self.home, clock=self.clock, survey_dir=self.survey)
+        self.addCleanup(w.close)
+        os.utime(path, (self.clock.time(), self.clock.time()))
+        w.poll()
+        self.clock.advance(watch.HIDDEN_POLL)
+        self.assertEqual([], [e for e in w.poll() if e.kind == "edit"])
