@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import tempfile
+import time
 import unittest
 
 import fixture
@@ -205,7 +206,8 @@ if __name__ == "__main__":
 
 
 class MainCheckoutSessionTest(unittest.TestCase):
-    """A Claude session in the main checkout is drawn from its transcript; worktrees unchanged."""
+    """A Claude session in the main checkout is drawn: its transcript says it is at work, the
+    main checkout's files say what it changed, as it lands. Worktrees unchanged."""
 
     def setUp(self):
         self.main = fixture.make_repo(self, {"hub/a.py": "x = 1\n", "hub/b.py": "y = 2\n"})
@@ -214,7 +216,7 @@ class MainCheckoutSessionTest(unittest.TestCase):
         self.home = tempfile.mkdtemp(prefix="watch-home-")
         self.addCleanup(shutil.rmtree, self.home)
         self.survey = temp_survey(self)
-        self.clock = watch.FakeClock(start=1_000_000.0)
+        self.clock = watch.FakeClock(start=time.time())
         self.w = watch.Watch(self.main, home=self.home, clock=self.clock, survey_dir=self.survey)
         self.addCleanup(self.w.close)
         self.w.poll()
@@ -224,52 +226,74 @@ class MainCheckoutSessionTest(unittest.TestCase):
         path = os.path.join(self.w._own_project_dir, f"{name}.jsonl")
         write_lines(path, [{"type": "assistant", "cwd": os.path.realpath(self.main),
                             "message": {"content": [u]}} for u in uses])
+        self.clock.advance(1)
+        self.w.poll()
         return path
 
-    def _edit_worktree(self):
-        with open(os.path.join(self.wt, "hub/a.py"), "a", encoding="utf-8") as f:
-            f.write("# wt\n")
+    def _write(self, root, rel, later):
+        path = os.path.join(root, rel)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("# changed\n")
+        os.utime(path, (time.time() + later, time.time() + later))
 
     def _changes(self):
+        self.clock.advance(watch.SHOWN_POLL)
+        got = [e for e in self.w.poll() if e.kind in ("edit", "create", "delete")]
         self.clock.advance(watch.HIDDEN_POLL)
-        return [e for e in self.w.poll() if e.kind in ("edit", "create", "delete")]
+        return got + [e for e in self.w.poll() if e.kind in ("edit", "create", "delete")]
 
     def test_main_only(self):
-        self._session("s1", use("Read", file_path=os.path.join(self.main, "hub/a.py")),
-                      use("Edit", file_path=os.path.join(self.main, "hub/b.py")),
-                      use("Write", file_path=os.path.join(self.main, "hub/new.py")))
+        self._session("s1", use("Read", file_path=os.path.join(self.main, "hub/a.py")))
+        self._write(self.main, "hub/new.py", 2)
+        self._write(self.main, "hub/b.py", 1)
         changes = self._changes()
         self.assertEqual([("edit", "hub/b.py"), ("create", "hub/new.py")],
                          [(e.kind, e.path) for e in changes])
         agent = changes[0].agent
-        self.assertEqual(("implementer", "main", None), (agent.role, agent.team, agent.worktree))
+        self.assertEqual(("agent:s1", "implementer", "main", None),
+                         (agent.id, agent.role, agent.team, agent.worktree))
         working = [a for a in self.w.state().agents if a.agent.id == agent.id]
         self.assertEqual(["working"], [a.status for a in working])
         self.assertIn("main", self.w.state().team_colours)
 
+    def test_the_edit_shows_on_the_next_poll_not_with_the_transcript(self):
+        self._session("s1", use("Read", file_path=os.path.join(self.main, "hub/a.py")))
+        self._write(self.main, "hub/b.py", 0)
+        self.clock.advance(watch.SHOWN_POLL)
+        self.assertEqual(["hub/b.py"], [e.path for e in self.w.poll() if e.kind == "edit"])
+
+    def test_an_editor_with_no_session_is_not_drawn(self):
+        self._write(self.main, "hub/b.py", 0)
+        self.assertEqual([], self._changes())
+
     def test_worktree_only(self):
-        self._edit_worktree()
-        # A session editing the worktree is seen by the worktree's observer, not twice.
-        self._session("s2", use("Edit", file_path=os.path.join(self.wt, "hub/a.py")))
+        self._write(self.wt, "hub/a.py", 0)
         changes = self._changes()
         self.assertEqual([("edit", "hub/a.py", "w1")],
                          [(e.kind, e.path, e.agent.worktree) for e in changes])
         self.assertFalse(any(a.agent.team == "main" for a in self.w.state().agents))
 
     def test_both(self):
-        self._edit_worktree()
-        self._session("s3", use("Edit", file_path=os.path.join(self.main, "hub/b.py")))
+        self._session("s3", use("Read", file_path=os.path.join(self.main, "hub/a.py")))
+        self._write(self.wt, "hub/a.py", 0)
+        self._write(self.main, "hub/b.py", 0)
         changes = self._changes()
-        by_place = {e.agent.worktree or "main": (e.agent.role, e.path) for e in changes}
+        by_place = {e.agent.worktree or e.agent.team: (e.agent.role, e.path) for e in changes}
         self.assertEqual({"w1": ("implementer", "hub/a.py"), "main": ("implementer", "hub/b.py")},
                          by_place)
-        self.assertEqual(2, len({e.agent.id for e in changes}))
+
+    def test_request_log_lines_do_not_repeat_calls(self):
+        read = use("Read", file_path=os.path.join(self.main, "hub/a.py"))
+        path = os.path.join(self.w._own_project_dir, "s4.jsonl")
+        write_lines(path, [{"type": "assistant", "message": {"content": [read]}},
+                           {"type": "api-request-blob", "message": {"content": [read]}}])
+        self.clock.advance(1)
+        self.assertEqual(["hub/a.py"], [e.path for e in self.w.poll() if e.kind == "read"])
 
     def test_old_transcript_is_not_replayed(self):
-        path = self._session("old", use("Edit", file_path=os.path.join(self.main, "hub/b.py")))
+        path = self._session("old", use("Read", file_path=os.path.join(self.main, "hub/b.py")))
         w = watch.Watch(self.main, home=self.home, clock=self.clock, survey_dir=self.survey)
         self.addCleanup(w.close)
-        os.utime(path, (self.clock.time(), self.clock.time()))
         w.poll()
         self.clock.advance(watch.HIDDEN_POLL)
-        self.assertEqual([], [e for e in w.poll() if e.kind == "edit"])
+        self.assertEqual([], [e for e in w.poll() if e.kind == "read"])

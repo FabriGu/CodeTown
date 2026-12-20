@@ -14,6 +14,7 @@ import focus
 import labels
 import session
 import survey
+import transcripts
 from events import Agent, Event
 from observer import Observer
 from repo import GIT_ENV, GIT_FLAGS
@@ -32,6 +33,7 @@ MAIN_POLL = 1
 DIFF_INTERVAL = 2
 TRANSCRIPT_INTERVAL = 1
 TRANSCRIPT_RESCAN = 10
+MAIN_LIVE = 15 * 60   # a main-checkout transcript written this recently is a session at work
 CHANGE_KINDS = {session.EDIT: "edit", session.WRITE: "create", session.DELETE: "delete"}
 LEDGER_PREFIX = ".superpowers/"
 LEDGER_EXCLUDE = ":(exclude).superpowers"
@@ -425,6 +427,11 @@ class Watch:
         self._wt_seeded = True
         self._own_at_start = {p for d in self._own_project_dirs()
                               for p in glob.glob(os.path.join(d, "*.jsonl"))}
+        # The main checkout's files, so a session's edits show as they land: its transcript
+        # is written once per API round, which can hold several edits.
+        self._main_observer = Observer(self.repo_root)
+        self._main_observer.poll()
+        self._last_main_obs = self.clock.monotonic()
 
     def close(self):
         pool = getattr(self, "_observer_pool", None)
@@ -994,6 +1001,7 @@ class Watch:
             events.extend(self._poll_worktree(
                 wt, interval, observer_events=obs_ev if wt.name in observer_results else None))
             self._maybe_refresh_branch(wt, now)
+        events.extend(self._poll_main_checkout(now))
         if now - self._last_transcript_scan >= TRANSCRIPT_RESCAN:
             self._add_transcripts(discover_transcripts(self.home, self.clock.time(), ACTIVE_SECONDS))
             self._last_transcript_scan = now
@@ -1010,7 +1018,9 @@ class Watch:
                         if path:
                             self._note_activity(path)
                         continue
-                    events.append(self._transcript_event(kind, agent, path, now))
+                    event = self._transcript_event(kind, agent, path, now)
+                    if event:
+                        events.append(event)
         return events
 
     def _project_dir(self, root):
@@ -1046,11 +1056,47 @@ class Watch:
     def _transcript_event(self, kind, agent, path, now):
         if kind == session.READ:
             return Event("read", agent, path, now)
+        if agent.team == MAIN_TEAM:
+            return None   # the main checkout's observer reports it, as it lands
         kind = CHANGE_KINDS[kind]
         if kind == "create" and path in self._tracked:
             kind = "edit"
-        if agent.team == MAIN_TEAM:
+        return Event(kind, agent, path, now)
+
+    def _main_session(self):
+        """The newest Claude session at work in the main checkout, or None."""
+        own = self._own_project_dir
+        newest, newest_m = None, self.clock.time() - MAIN_LIVE
+        for path in self._transcripts:
+            if os.path.dirname(path) != own:
+                continue
+            try:
+                m = os.path.getmtime(path)
+            except OSError:
+                continue
+            if m >= newest_m:
+                newest, newest_m = path, m
+        # ponytail: two sessions at once in the main checkout share one figure, the newest's.
+        return Agent(transcripts._transcript_stem_id(newest), "implementer", MAIN_TEAM, None) \
+            if newest else None
+
+    def _poll_main_checkout(self, now):
+        agent = self._main_session()
+        if now - self._last_main_obs < (SHOWN_POLL if agent else HIDDEN_POLL):
+            return []
+        self._last_main_obs = now
+        try:
+            changes = self._main_observer.poll()
+        except subprocess.CalledProcessError:
+            return []
+        if agent is None:
+            return []   # an editor, not an agent: not drawn
+        events = []
+        for kind, path in changes:
+            if _is_ledger_path(path):
+                continue
             self._ensure_team_colour(MAIN_TEAM)
             self._last_used[MAIN_TEAM] = self.clock.time()
             self._main_sessions[agent.id] = (agent, path, self.clock.time())
-        return Event(kind, agent, path, now)
+            events.append(Event(kind, agent, path, now))
+        return events

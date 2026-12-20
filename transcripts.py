@@ -89,6 +89,8 @@ def _tool_uses_from_line(line):
         entry = json.loads(line)
     except ValueError:
         return []
+    if not isinstance(entry, dict) or entry.get("type") not in (None, "assistant"):
+        return []   # Claude also logs each API request, which repeats the calls already made
     content = (entry.get("message") or {}).get("content")
     found = []
     for block in content if isinstance(content, list) else ():
