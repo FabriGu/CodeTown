@@ -27,3 +27,31 @@ One line per step. Each step folder has `before.png` and `now.png`.
   away. (3) The reads it does emit go to an agent with role `agent`, and `crowd.Crowd.apply`
   only moves a figure on a read when its role is `orchestrator`. On top of that, a session that
   starts after watch waits up to `TRANSCRIPT_RESCAN` (10 s) before its JSONL is even opened.
+- **11-main-checkout**: kept. `TranscriptTail` now keeps `Edit`/`Write`/`Delete` calls as well
+  as reads, and reports the ones in the main checkout (inside the repo, not in a worktree) as
+  edits by an `implementer` on team `main` with no worktree, labelled "main checkout". A change
+  it sees in a worktree it reports only as "touch" (step 12), so a worktree's observer stays
+  the one source for its edits and nothing is drawn twice. Watch looks in the repo's own Claude
+  folder (`~/.claude/projects/<cwd slug>/`) every poll, and reads a transcript born after watch
+  started from its first line. Tests: main only, worktree only, both, and an old transcript is
+  not replayed (`test_transcripts.MainCheckoutSessionTest`). One test that pinned "a session
+  reading main files is a plain agent" now expects the main implementer.
+- **12-latency**: kept. Measured with `scripts/latency.py .` on this repo (scratch clone and
+  scratch HOME; a fake one-line Claude transcript then the edit, at a random point in the
+  10 s hidden cycle, polling once a second like `watch --browser`; 4 trials each place).
+  Round 1 (b5aba95): main checkout never seen; worktree mean 3.9 s, worst 6.4 s (up to 10 s by
+  design). Round 2: main checkout mean 1.1 s, worst 1.1 s; worktree mean 2.0 s, worst 2.3 s.
+  CPU of watch plus its git children while idle: 3.0% before, 3.1% after. How: the repo's own
+  Claude folder and each worktree's are globbed every 1 s poll instead of every 10 s rescan, and
+  a transcript edit in a worktree marks it active so its observer runs on the next poll. Edit to
+  event only; the browser then draws it on its next tick. Walks to a changed building now take
+  at most `crowd.WALK_BUDGET` = 1.5 s (a far building is a run, with the browser following the
+  record's own `step_time`), so the figure stands at its building about 3 s after the edit.
+- **13-edit-order**: kept. `Observer.poll` returns deletes first, then creates and edits sorted
+  by mtime, instead of `git ls-files` order, so edits that land in one poll queue in the order
+  they were made. A main-checkout session's edits already come in transcript order. Test:
+  `test_observer.test_changes_come_in_edit_order_not_file_order`.
+- **14-repeat-pulse**: kept. `Crowd` counts the changes it sees per building (`edit_counts`),
+  sent as `edits` in the live message. A building whose count rises while it is already
+  scaffolded gets `PULSE_REPEAT` in `web/look.js`: one 0.6 s blink at about half the first
+  edit's strength (`repeatEdits` in `web/live.js`). Tests: crowd count, node `repeatEdits`.

@@ -50,8 +50,8 @@ python3 towncode.py snapshot PATH out.png --layout roles   # laid out by role, n
 python3 towncode.py snapshot PATH out.png --watch      # one frame of the current watch state
 ```
 
-Watch only reads the repository and its worktrees; it writes only
-`watch.json` in `.survey/`.
+Watch only reads the repository, its worktrees and the agents' session transcripts; it writes
+only `watch.json` in `.survey/`.
 
 Folders are districts, modules are buildings, imports are roads and outside
 packages are warehouses docked around the shore, nearest the files that import them; when
@@ -80,8 +80,15 @@ the newest activity, keeping the Clawd and where it is heading in shot, and retu
 town when everyone is home; `1`–`9` follow one Clawd, `0` goes back to automatic, and moving the
 camera yourself pauses it. It serves this machine only and never changes the repository.
 
-Watch draws agents working in the repository's **worktrees**. A session that edits the main
-checkout directly isn't drawn.
+Watch draws agents working in the repository itself and in its worktrees. A Claude Code
+session started in PATH (the main checkout) is drawn from its transcript in
+`~/.claude/projects/`, which watch only reads: its figure, labelled "main checkout", leaves Town
+Hall within about a second of the first edit and reaches the building within about 3 s (a far
+building is a run). A worktree is watched through its files, and its own session's transcript
+wakes it, so its first edit shows as quickly. An edit made with no agent session in the main
+checkout (your editor) isn't drawn. When several edits land at once, the Clawd visits them in
+the order they were made, and a building edited again while already under scaffolding gives a
+short blink.
 
 This serves the town in 3D at <http://127.0.0.1:8765> and opens it in your browser. `--port 0`
 picks any free port, and `--no-open` prints the address instead of opening it. `--layout` and

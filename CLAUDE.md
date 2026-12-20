@@ -15,10 +15,11 @@ python3 towncode.py view PATH                 # terminal town
 
 `.venv` holds tree-sitter only (`requirements.txt`); see README "Languages" to create it.
 
-## Verify (both, before every commit)
+## Verify (all three, before every commit)
 
 ```bash
-python3 -m unittest     # about 2 minutes; 201 skips without the venv are expected
+python3 -m unittest             # about 2 minutes; 201 skips without the venv are expected
+.venv/bin/python -m unittest    # the same with tree-sitter: 1 skip
 node --test web/
 ```
 
@@ -50,9 +51,12 @@ python3 scripts/demo.py REPO OUT_BASE [--editor script]
 - `*.png` is gitignored except under `progress/`.
 - AVOID `smoke_web.py` unless `~/.codex/skills/playwright/scripts/playwright_cli.sh` exists: it
   hung for 10 minutes without it (2026-12-20).
-- Watch only draws agents in **worktrees**. A session editing the main checkout shows nothing.
-- A worktree with no recent activity is polled every 10 s (`watch.HIDDEN_POLL`), so the first
-  edit can take that long to show and several can land in one poll.
+- Main-checkout sessions are drawn from their Claude transcript (`~/.claude/projects/<cwd with
+  non-alphanumerics as ->/*.jsonl`), not from files: an edit there with no session (an editor)
+  shows nothing. Worktrees are drawn from their files.
+- A quiet worktree is polled every 10 s (`watch.HIDDEN_POLL`) unless its own Claude transcript
+  names an edit, which wakes it for the next 1 s poll. Measure with `scripts/latency.py REPO`.
+- Walks to a changed building take at most `crowd.WALK_BUDGET` (1.5 s): a far one is a run.
 - `python3 -m unittest` prints a BrokenPipeError traceback and two "wrote ...png" lines and
   still ends `OK`; that is normal.
 
