@@ -312,10 +312,9 @@ function disposeTownGroup() {
 }
 
 function disposeClawd(group) {
-  for (const mesh of group.children) {
-    if (mesh.geometry !== view.box) mesh.geometry.dispose();
-  }
-  group.children[0]?.material.dispose();
+  // The beacon's box is the shared one; only the leg frames own their geometry.
+  for (const mesh of group.userData.frames) mesh.geometry.dispose();
+  group.userData.frames[0].material.dispose();
   group.userData.beacon.material.dispose();
 }
 
@@ -998,6 +997,7 @@ function checkKinds(doc) {
 // A building's boxes take its brightness from the focus; the focused building gets the white roof.
 function recolour(dim, focused) {
   const c = new THREE.Color();
+  view.pulses.clear();   // a flash still running would paint over the focus colours
   for (const mesh of [view.walls, view.windows]) {
     mesh.userData.boxes.items.forEach((b, i) => {
       const path = view.doc.buildings[b.owner.index].path;
@@ -1160,6 +1160,7 @@ function run(renderer, camera, controls) {
       view.mode = L.settle(view.mode, view.live);
       if (view.mode !== prev) refreshLegend();
       followCamera(camera, controls, dt);
+      camera.updateMatrixWorld();   // labels are projected before the render refreshes it
     }
     placeLabels(camera, controls);
     view.dither.render(view.scene, camera);

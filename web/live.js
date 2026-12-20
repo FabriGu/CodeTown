@@ -108,7 +108,7 @@ export function followShot(at, rec, camera) {
 
 // A Clawd standing at Town Hall has nothing to show; the camera goes back to the whole town.
 export function restingAtHall(rec, hall, reach = 2) {
-  return rec.pose !== "walk" && !!hall
+  return rec.pose === "idle" && !!hall
     && Math.max(Math.abs(rec.tile[0] - hall[0]), Math.abs(rec.tile[1] - hall[1])) <= reach;
 }
 

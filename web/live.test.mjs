@@ -229,6 +229,7 @@ test("followShot looks at a standing Clawd, and between a walking one and where 
 test("restingAtHall is a Clawd standing within reach of Town Hall, not one walking past", () => {
   assert.equal(L.restingAtHall({ pose: "idle", tile: [11, 9] }, [10, 10]), true);
   assert.equal(L.restingAtHall({ pose: "walk", tile: [10, 10] }, [10, 10]), false);
+  assert.equal(L.restingAtHall({ pose: "hop", tile: [10, 10] }, [10, 10]), false);
   assert.equal(L.restingAtHall({ pose: "idle", tile: [14, 10] }, [10, 10]), false);
   assert.equal(L.restingAtHall({ pose: "idle", tile: [10, 10] }, null), false);
 });

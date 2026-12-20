@@ -17,7 +17,7 @@ HAMMER_TIME = 0.5
 PEER_TIME = 3.0
 TOUR_STAY = 4.0
 WORK_TIME = 1.5      # hammering at a building it came to change
-HOME_AFTER = 12.0    # quiet seconds at that building before it walks back to Town Hall
+HOME_AFTER = 8.0     # quiet seconds at that building before it walks back to Town Hall
 MAX_QUEUE = 3        # changed files waiting for a visit; older ones are scaffolded but skipped
 HOP_HEIGHTS = (15, 8, 4)
 HOP_TIME = 0.15
@@ -111,7 +111,6 @@ class CrowdClawd:
     reserved_tile: tuple[int, int] | None = None
     queue: tuple[tuple[str, str], ...] = ()
     work_until: float = 0.0
-    sent_at: float = -1.0
 
 
 STANDING_GOALS = frozenset({"module", "nearest", "tour", "read", "hall"})
@@ -254,7 +253,6 @@ class Crowd:
         c.at_hall = reason == "hall"
         c.goal_module = module
         c.goal_kind = reason
-        c.sent_at = now
         if len(c.path) <= 1 and c.tile == goal:
             c.walk_t = 1.0
             self._arrive(c, now)
@@ -275,9 +273,8 @@ class Crowd:
             c.hammer_until = c.work_until = now + WORK_TIME
 
     def _mid_visit(self, c: CrowdClawd, now: float) -> bool:
-        """On its way to a changed building, or still hammering there, since an earlier poll."""
-        return (c.goal_kind in WORK_GOALS and c.sent_at < now
-                and (c.pose == "walk" or now < c.work_until))
+        """On its way to a changed building, or still hammering there."""
+        return c.goal_kind in WORK_GOALS and (c.pose == "walk" or now < c.work_until)
 
     def _mark(self, agent: Agent, kind: str, path: str, state: watch.WatchState):
         """Scaffold the building or stake the site as soon as the change is seen."""
@@ -401,14 +398,15 @@ class Crowd:
                     c.follow = self._slot_for(ev.agent.id, ev.agent.role)
                 self._send(c, self._hall_tile(), "hall", now)
             elif ev.kind in ("edit", "delete", "create") and ev.path:
-                # Changes seen in one poll send it to the newest. One seen while it is busy
-                # with an earlier change waits, so every walk it starts is one it finishes.
+                # A change seen while it is busy with an earlier one waits its turn, so every
+                # walk it starts is one it finishes, even when several land in one poll.
                 self._mark(ev.agent, ev.kind, ev.path, state)
                 if not self._mid_visit(c, now):
                     self._visit(c, ev.kind, ev.path, state, now)
                 elif (ev.kind, ev.path) not in c.queue:
                     c.queue = (c.queue + ((ev.kind, ev.path),))[-MAX_QUEUE:]
-            elif ev.kind == "commit":
+            elif ev.kind == "commit" and c.pose != "walk":
+                # Not mid-walk: stopping there would abandon the building it is heading for.
                 c.pose = "hammer"
                 c.hammer_until = now + HAMMER_TIME
             elif ev.kind == "finish":
@@ -488,6 +486,9 @@ class Crowd:
                     c.goal_module = mod
                     c.goal_kind = kind
                     self._reserve_standing(c, tile)
+                elif kind == "site":
+                    c.goal_module = mod
+                    c.goal_kind = kind
             if state.flags.get(a.worktree or ""):
                 c.flag_building = state.flags[a.worktree]
 
@@ -546,12 +547,12 @@ class Crowd:
                     mod = c.tour[c.tour_i]
                     self._send(c, self._tour_tile(mod), "tour", now, module=mod)
                     moving = self._advance_walk(c, dt, now) or moving
-            if c.pose == "idle" and c.goal_kind in WORK_GOALS and now >= c.work_until:
+            if c.pose == "idle" and now >= c.work_until:
                 if c.queue:
                     (kind, path), c.queue = c.queue[0], c.queue[1:]
                     self._visit(c, kind, path, self._state, now)
                     moving = True
-                elif now - c.work_until >= HOME_AFTER:
+                elif c.goal_kind in WORK_GOALS and now - c.work_until >= HOME_AFTER:
                     self._send(c, self._hall_tile(), "hall", now)
                     moving = True
             if c.pose == "idle" and now - c.last_event >= IDLE_AFTER:

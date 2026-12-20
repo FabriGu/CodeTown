@@ -73,9 +73,15 @@ python3 towncode.py watch PATH --browser [--port N] [--no-open]
 
 `watch --browser` watches PATH's agents in the 3D town: each agent is a Clawd walking to the file
 it's editing, with scaffolding on edited buildings, orange sites for new files, flags for finished
-tasks, and the town rebuilt after a merge. The camera follows the newest activity; `1`–`9` follow
-one Clawd, `0` goes back to automatic, and moving the camera yourself pauses it. It serves this
-machine only and never changes the repository.
+tasks, and the town rebuilt after a merge. A Clawd has an orange marker over its head, visits each
+building it changes in turn, hammers there, and walks back to Town Hall after 8 quiet seconds.
+Districts carry their folder names and the tallest buildings their file names. The camera follows
+the newest activity, keeping the Clawd and where it is heading in shot, and returns to the whole
+town when everyone is home; `1`–`9` follow one Clawd, `0` goes back to automatic, and moving the
+camera yourself pauses it. It serves this machine only and never changes the repository.
+
+Watch draws agents working in the repository's **worktrees**. A session that edits the main
+checkout directly isn't drawn.
 
 This serves the town in 3D at <http://127.0.0.1:8765> and opens it in your browser. `--port 0`
 picks any free port, and `--no-open` prints the address instead of opening it. `--layout` and
@@ -121,8 +127,22 @@ floor depth.
 ## Tests
 
 ```bash
-python3 -m unittest
+python3 -m unittest     # the Python suite
+node --test web/        # the browser's logic (web/live.js, web/transit.js)
 ```
+
+### Pictures and the demo clip
+
+Both are run by hand and need the `playwright` Python package with its Chromium; the demo also
+needs `ffmpeg`, and `claude` for a real session.
+
+```bash
+python3 scripts/shoot.py REPO OUT_DIR            # a snapshot PNG and a watch --browser screenshot
+python3 scripts/demo.py REPO OUT_BASE            # record a real Claude session editing 3 files
+python3 scripts/demo.py REPO OUT_BASE --editor script   # the same with scripted edits
+```
+
+`demo.py` works in a temporary clone of REPO and never touches REPO itself.
 
 ## Bonus: Tokenville
 

@@ -84,7 +84,7 @@ class CrowdTest(unittest.TestCase):
         self.assertEqual(c.clawds()[0].tile, self.hall)
         self.assertTrue(c.clawds()[0].at_hall)
 
-    def test_edit_scaffolds_every_touched_building_clawd_to_most_recent(self):
+    def test_edit_scaffolds_every_touched_building_clawd_visits_them_in_turn(self):
         c = self._crowd()
         a = _agent()
         self._apply(c, [
@@ -94,7 +94,9 @@ class CrowdTest(unittest.TestCase):
         sc = c.effective_scaffold(watch.WatchState())
         self.assertEqual(sc["app/main.py"], "world")
         self.assertEqual(sc["core/notes.py"], "world")
-        self.assertEqual(c.clawds()[0].path[-1], _stand(self.tmap, "core/notes.py"))
+        cl = c.clawds()[0]
+        self.assertEqual(cl.path[-1], _stand(self.tmap, "app/main.py"))
+        self.assertEqual(cl.queue, (("edit", "core/notes.py"),))
 
     def test_create_walks_to_site(self):
         c = self._crowd()
@@ -358,6 +360,19 @@ class CrowdTest(unittest.TestCase):
         _until_idle(c)
         self.assertEqual((cl.tile, cl.pose, cl.queue),
                          (_stand(self.tmap, "core/notes.py"), "hammer", ()))
+
+    def test_a_commit_or_an_unmapped_file_does_not_strand_the_visit(self):
+        c = self._crowd()
+        a = _agent()
+        self._apply(c, [Event("edit", a, "app/main.py", 0.0)])
+        c.step(game.STEP_TIME * 0.5)
+        self._apply(c, [Event("commit", a, None, 1.0)], now=1.0)
+        cl = c.clawds()[0]
+        self.assertEqual(cl.pose, "walk")
+        cl.goal_kind, cl.queue = "file", (("edit", "core/notes.py"),)
+        _until_idle(c)
+        c.step(0.05)
+        self.assertEqual(cl.path[-1], _stand(self.tmap, "core/notes.py"))
 
     def test_only_the_newest_waiting_edits_are_visited(self):
         c = self._crowd()

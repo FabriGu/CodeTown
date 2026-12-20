@@ -1,0 +1,64 @@
+# CodeTown
+
+Draws a git repository as an isometric town, in the terminal and live in 3D in the browser.
+**Status: active** (polish; the code is far along, about 60 test files).
+
+## Run
+
+All from the repo root. No package manager: stdlib Python, vendored Three.js, no build step.
+
+```bash
+python3 towncode.py watch PATH --browser      # live 3D town at http://127.0.0.1:8765
+python3 towncode.py view PATH                 # terminal town
+.venv/bin/python towncode.py ...              # same, reading non-Python languages in full
+```
+
+`.venv` holds tree-sitter only (`requirements.txt`); see README "Languages" to create it.
+
+## Verify (both, before every commit)
+
+```bash
+python3 -m unittest     # about 2 minutes; 201 skips without the venv are expected
+node --test web/
+```
+
+By hand, when the look changes (need the `playwright` Python package, in system `python3`, not
+the venv; `ffmpeg` for the demo):
+
+```bash
+python3 scripts/shoot.py REPO OUT_DIR
+python3 scripts/demo.py REPO OUT_BASE [--editor script]
+```
+
+## Hard constraints
+
+- **Read-only toward the repo it draws.** Watch writes only `watch.json`, in `.survey/` (or
+  `TOWNCODE_SURVEY_DIR`), never inside the surveyed repository. towncode refuses to write there.
+- Stdlib and what's installed. Ask before adding a dependency.
+- The server binds 127.0.0.1 only, GET only, strict CSP. Don't loosen it.
+- Python sends meanings, `web/look.js` holds every colour and size. Don't put colours in Python
+  or magic numbers in `web/town3d.js`.
+
+## Gotchas
+
+- AVOID surveying CodeTown itself with the default `.survey/`: it sits inside the repo, so
+  towncode refuses. Set `TOWNCODE_SURVEY_DIR` to a folder outside (`scripts/shoot.py` does).
+- AVOID headless Chromium without `--use-angle=metal` on macOS: WebGL falls back to software at
+  about 5 fps and every recording stutters. `shoot.launch()` sets it.
+- AVOID Playwright's `record_video`: its low-bitrate WebM turns the town to mush.
+  `scripts/demo.py` records CDP screencast frames instead.
+- `*.png` is gitignored except under `progress/`.
+- AVOID `smoke_web.py` unless `~/.codex/skills/playwright/scripts/playwright_cli.sh` exists: it
+  hung for 10 minutes without it (2026-12-20).
+- Watch only draws agents in **worktrees**. A session editing the main checkout shows nothing.
+- A worktree with no recent activity is polled every 10 s (`watch.HIDDEN_POLL`), so the first
+  edit can take that long to show and several can land in one poll.
+- `python3 -m unittest` prints a BrokenPipeError traceback and two "wrote ...png" lines and
+  still ends `OK`; that is normal.
+
+## Deeper docs
+
+- `README.md`: usage, keys, what each thing in the town means.
+- `docs/superpowers/specs/2026-10-02-towncode-watch-3d-design.md`: the browser view's design.
+- `docs/superpowers/specs/2026-10-01-towncode-watch-design.md`: watch, agents, events.
+- `progress/TARGET.md`, `progress/LOG.md`, `REVAMP-REPORT.md`: the 2026-12 polish round.
