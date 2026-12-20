@@ -63,9 +63,11 @@ export const TRANSIT = {
 // town's half-block pixels. pixel is in CSS pixels; levels is shades per colour channel.
 export const DITHER = { pixel: 1, levels: 12, strength: 1 };
 
-// Distances are in tiles; start and max are multiples of the town's longer side.
+// Distances are in tiles; max is a multiple of the town's longer side. The first frame stands
+// as near as keeps everything built inside frame: [half the width, [bottom, top]] of the screen,
+// where the whole screen is -1 to 1 each way. The top stops short of the status strip.
 export const CAMERA = {
-  fov: 35, elevation_deg: 35, azimuth_deg: 45, start_distance: 1.2,
+  fov: 35, elevation_deg: 35, azimuth_deg: 45, frame: [0.92, [-0.9, 0.78]],
   min_distance: 3, max_distance: 3, max_polar_deg: 85,
   follow_ease: 2.5, follow_distance: 18,
 };

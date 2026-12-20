@@ -833,17 +833,61 @@ function clampTarget(t) {
   t.set(THREE.MathUtils.clamp(t.x, 0, ext.maxX), 0, THREE.MathUtils.clamp(t.z, 0, ext.maxZ));
 }
 
+// The box around everything built: buildings to their roofs, warehouses and Town Hall. The land
+// is often much bigger than the town on it, and an empty field makes a poor first frame.
+function townBounds(doc) {
+  const box = new THREE.Box3();
+  const grow = ([x, z, size], top) => {
+    box.expandByPoint(world.set(x, 0, z));
+    box.expandByPoint(world.set(x + size, top, z + size));
+  };
+  for (const b of doc.buildings) grow(b.lot, px(b.tiers[b.tiers.length - 1].z1 + LOOK.ROOF_PX));
+  for (const w of doc.warehouses) grow(w.lot, px(LOOK.WAREHOUSE.height_px));
+  if (doc.hall) grow([doc.hall[0], doc.hall[1], 1], LOOK.LECTERN.height);
+  if (box.isEmpty()) grow([0, 0, Math.max(...doc.size)], 0);
+  return box;
+}
+
+// The nearest the camera can stand, looking at the middle of box from the starting angle, with
+// the whole box inside CAMERA.frame of the screen (and clear of the status strip at the top).
+function frameTown(camera, box) {
+  const C = LOOK.CAMERA, [fx, fy] = C.frame;
+  const elevation = THREE.MathUtils.degToRad(C.elevation_deg);
+  const azimuth = THREE.MathUtils.degToRad(C.azimuth_deg);
+  const target = box.getCenter(new THREE.Vector3()).setY(0);
+  const dir = new THREE.Vector3(Math.cos(elevation) * Math.sin(azimuth), Math.sin(elevation),
+    Math.cos(elevation) * Math.cos(azimuth));
+  const corners = [];
+  for (const x of [box.min.x, box.max.x]) {
+    for (const y of [box.min.y, box.max.y]) {
+      for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z));
+    }
+  }
+  const fits = (d) => {
+    camera.position.copy(target).addScaledVector(dir, d);
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+    return corners.every((c) => {
+      proj.copy(c).project(camera);
+      return Math.abs(proj.x) <= fx && proj.y <= fy[1] && proj.y >= fy[0] && proj.z < 1;
+    });
+  };
+  let near = 1, far = box.getSize(delta).length() * 8;
+  for (let i = 0; i < 24; i++) {
+    const mid = (near + far) / 2;
+    if (fits(mid)) far = mid;
+    else near = mid;
+  }
+  fits(far);
+  return target;
+}
+
 function makeCamera(doc, canvas) {
   const C = LOOK.CAMERA, [w, h] = doc.size, span = Math.max(w, h);
   const camera = new THREE.PerspectiveCamera(C.fov, window.innerWidth / window.innerHeight, 0.1,
     span * 10);
-  const elevation = THREE.MathUtils.degToRad(C.elevation_deg);
-  const azimuth = THREE.MathUtils.degToRad(C.azimuth_deg);
-  const d = span * C.start_distance;
-  camera.position.set(w / 2 + d * Math.cos(elevation) * Math.sin(azimuth), d * Math.sin(elevation),
-    h / 2 + d * Math.cos(elevation) * Math.cos(azimuth));
   const controls = new OrbitControls(camera, canvas);
-  controls.target.set(w / 2, 0, h / 2);
+  controls.target.copy(frameTown(camera, townBounds(doc)));
   controls.enableDamping = true;
   controls.screenSpacePanning = false;
   controls.minDistance = C.min_distance;
@@ -856,14 +900,6 @@ function makeCamera(doc, canvas) {
     view.mode = L.userMoved(view.mode);
     if (view.mode !== prev) refreshLegend();
   });
-  if (doc.live && doc.hall) {
-    const fx = doc.hall[0] + 0.5, fz = doc.hall[1] + 0.5;
-    const dx = fx - w / 2, dz = fz - h / 2;
-    controls.target.x += dx;
-    controls.target.z += dz;
-    camera.position.x += dx;
-    camera.position.z += dz;
-  }
   controls.update();
   return { camera, controls };
 }
