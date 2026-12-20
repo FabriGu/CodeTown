@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { underside, depth, spills, banks, falls, skyColour, clouds, rocks, bridgeBoxes, props, districtOf, tileColour, agedColour, weathering } from "./island.js";
+import { underside, depth, spills, banks, falls, skyColour, clouds, rocks, bridgeBoxes, props, districtOf, tileColour, agedColour, weathering, land, rockUnder, coastWater, quietStreets, parks } from "./island.js";
 import * as LOOK from "./look.js";
 
 const legend = { w: "water", g: "grass" };
@@ -81,4 +81,45 @@ test("old buildings are greyer and darker and gather more wear than fresh ones",
   const worn = weathering(0, 0, 1, 3, "crumbling", LOOK.AGE, 7);
   assert.ok(worn.length > weathering(0, 0, 1, 3, "weathered", LOOK.AGE, 7).length);
   assert.ok(worn.every(([, y]) => y >= 0 && y <= 3.5));
+});
+
+const ISLE = { ...LOOK.ISLAND, reach: 2, wobble: 0, wobble_cell: 3 };
+const town = (tiles, extra = {}) => ({ legend: { g: "grass", w: "water", s: "street" }, tiles,
+  size: [tiles[0].length, tiles.length], buildings: [], warehouses: [], sites: [], hall: null,
+  districts: [], trees: [], ...extra });
+
+test("land is only near what is built, so empty margins vanish", () => {
+  const doc = town(Array(20).fill("g".repeat(20)), { buildings: [{ lot: [2, 2, 1] }] });
+  const l = land(doc, ISLE);
+  assert.ok(l.has("2,2") && l.has("4,4"));
+  assert.ok(!l.has("5,5") && !l.has("15,15"));
+});
+
+test("the rock is deepest in the middle of the outline", () => {
+  const l = new Set();
+  for (let x = 0; x < 9; x++) for (let z = 0; z < 9; z++) l.add(`${x},${z}`);
+  const rock = rockUnder(l, { ...LOOK.ISLAND, jag: 0 });
+  const bottom = (bx, bz) => Math.min(...rock.filter(([x, , z]) => x === bx && z === bz).map(([, y, , , h]) => y - h / 2));
+  assert.ok(bottom(4.5, 4.5) < bottom(0.5, 0.5) - 2);
+});
+
+test("water touching the sky spills or is bank; streets far from buildings are quiet", () => {
+  const doc = town(["wwwwwww", "gsssssg", "ggggggg"], { buildings: [{ lot: [0, 2, 1] }] });
+  const all = new Set();
+  for (let x = 0; x < 7; x++) for (let z = 0; z < 3; z++) all.add(`${x},${z}`);
+  const { spills, banks } = coastWater(doc, all, { period: 3, width: 1, offset: 0 });
+  assert.equal(spills.length + banks.size, 7);
+  assert.ok(spills.every(([, z]) => z === 0));
+  const quiet = quietStreets(doc, { serve: 2 });
+  assert.ok(!quiet.has("1,1") && quiet.has("5,1"));
+});
+
+test("a big open patch is a park with a pond; a small one is not", () => {
+  const doc = town(Array(12).fill("g".repeat(12)));
+  const all = new Set();
+  for (let x = 0; x < 12; x++) for (let z = 0; z < 12; z++) all.add(`${x},${z}`);
+  const p = parks(doc, all, new Set(), LOOK.PARKS);
+  assert.ok(p.ponds.size > 0 && p.boxes.length > 0);
+  const small = new Set(["0,0", "1,0"]);
+  assert.equal(parks(doc, small, new Set(), LOOK.PARKS).ponds.size, 0);
 });

@@ -13,7 +13,7 @@ export const FACES = { top: 1.08, bottom: 0.5, pz: 0.95, px: 0.74, nz: 0.86, nx:
 export const GROUND = {
   grass: [86, 156, 70], water: [60, 124, 196], quay: [150, 112, 74], dock: [150, 112, 74],
   street: [164, 160, 166], avenue: [148, 144, 149], lot: [178, 142, 98],
-  plot: [124, 152, 122], vacant: [170, 134, 92], site: [232, 128, 48],
+  plot: [124, 152, 122], vacant: [170, 134, 92], site: [128, 94, 64],
 };
 export const TILE_THICKNESS = 0.2;
 export const WATER_DROP = 0.12;
@@ -117,7 +117,7 @@ export const SCAFFOLD = { pole: 0.14, rail: 0.1, rail_every_px: 6, gap: 0.08, ov
 export const PULSE = { colour: [255, 244, 200], time: 1.6, flashes: 3, strength: 0.85 };
 // A building edited again while already scaffolded: one short, softer blink.
 export const PULSE_REPEAT = { colour: [255, 244, 200], time: 0.6, flashes: 1, strength: 0.45 };
-export const SITE = { colour: [232, 128, 48], width: 0.7, height_px: 0.5, frame: 0.05, frame_px: 1.5 };
+export const SITE = { colour: [116, 84, 56], width: 0.7, height_px: 0.5, frame: 0.05, frame_px: 1.5 };
 export const FLAG = { pole: [220, 220, 228], pole_height: 1.1, pole_width: 0.04,
   cloth_width: 0.36, cloth_height: 0.22 };
 // Town Hall is an open pavilion over the hall tile, so Clawds can stand in it and streets can
@@ -146,6 +146,9 @@ export const ISLAND = {
   earth_layers: 3, earth: [[132, 92, 58], [118, 82, 52], [144, 102, 64]],
   stone: [[112, 108, 112], [96, 92, 98], [126, 120, 122], [84, 80, 88]],
   bank: [86, 156, 70],
+  // The organic outline: land is within reach (+ up to wobble, in blocks of wobble_cell) of
+  // something built. The rock under it deepens slope tiles per tile from the coast.
+  reach: 3, wobble: 2, wobble_cell: 3, slope: 0.85, lip: 0.4, earth_depth: 1.3,
 };
 // Waterfalls: edge water spills in falls width tiles wide every period tiles, offset along the
 // edge. A fall drops `fall` of the island's depth, fading from water to fade.
@@ -177,7 +180,12 @@ export const STREETS = {
   things: [[0.42, 0.12, 0.14, [140, 96, 58]], [0.2, 0.2, 0.2, [168, 128, 76]],
     [0.16, 0.24, 0.16, [120, 74, 44]], [0.3, 0.16, 0.22, [110, 120, 96]]],
   fence: { height: 0.22, rail: 0.04, post: 0.06, colour: [236, 228, 210] },
+  // A street with nothing built within serve tiles is drawn as grass.
+  serve: 2,
 };
+// Open grass of at least min_tiles becomes a park: hedges round it, a pond in its middle.
+export const PARKS = { min_tiles: 40, pond_radius: 2, hedge: 0.26, bench_chance: 0.3,
+  hedge_colours: [[52, 110, 50], [60, 120, 54]], bench: [140, 96, 58] };
 // Age (days since a commit touched the file; Python picks the stage): walls desaturate and
 // darken, and old ones gather cracks, moss, missing bricks and rubble. Counts are per building.
 export const AGE = {

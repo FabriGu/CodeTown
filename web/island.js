@@ -205,7 +205,13 @@ export function tileColour(doc, x, z, kind, base, P, of) {
 
 // Kerbs, lamp posts, fences round each district, and benches, crates and barrels.
 export function props(doc, P) {
-  const out = [], kind = kindAt(doc), of = districtOf(doc);
+  const out = [], of = districtOf(doc), isle = doc.isle;
+  const raw = kindAt(doc), kind = isle ? (x, z) => {
+    const k = key(x, z);
+    if (!isle.land.has(k)) return undefined;
+    if (isle.park.ponds.has(k)) return "water";
+    return isle.quiet.has(k) ? "grass" : raw(x, z);
+  } : raw;
   const [w, d] = doc.size;
   for (let z = 0; z < d; z++) {
     for (let x = 0; x < w; x++) {
@@ -293,4 +299,176 @@ export function weathering(cx, cz, side, top, stage, A, seed, y0 = 0, foot = tru
       A.rubble[i % A.rubble.length]]);
   }
   return out;
+}
+
+// ---- The organic island: land only near what is built. ----
+
+const key = (x, z) => `${x},${z}`;
+
+// Tiles something stands on: buildings, warehouses, sites and Town Hall.
+export function built(doc) {
+  const out = new Set();
+  const lot = ([x, z, size]) => {
+    for (let i = 0; i < size; i++) for (let j = 0; j < size; j++) out.add(key(x + i, z + j));
+  };
+  for (const b of doc.buildings) lot(b.lot);
+  for (const w of doc.warehouses || []) lot(w.lot);
+  for (const s of doc.sites || []) out.add(key(s.tile[0], s.tile[1]));
+  if (doc.hall) out.add(key(doc.hall[0], doc.hall[1]));
+  return out;
+}
+
+// Grid distance (8 neighbours) from every tile to the nearest seed, as a Map.
+function spread(seeds, inside, limit) {
+  const dist = new Map(), queue = [];
+  for (const k of seeds) {
+    dist.set(k, 0);
+    queue.push(k);
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const [x, z] = queue[i].split(",").map(Number), d = dist.get(queue[i]);
+    if (d >= limit) continue;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const n = key(x + dx, z + dz);
+        if ((dx || dz) && inside(x + dx, z + dz) && !dist.has(n)) {
+          dist.set(n, d + 1);
+          queue.push(n);
+        }
+      }
+    }
+  }
+  return dist;
+}
+
+// Which tiles are land: within reach (plus a blocky noise of up to wobble tiles) of something
+// built. Everything else is sky, so empty margins vanish and the coast is irregular.
+export function land(doc, U) {
+  const [w, d] = doc.size, inside = (x, z) => x >= 0 && z >= 0 && x < w && z < d;
+  const dist = spread(built(doc), inside, U.reach + U.wobble);
+  const out = new Set();
+  for (const [k, dd] of dist) {
+    const [x, z] = k.split(",").map(Number);
+    const n = rand(Math.floor(x / U.wobble_cell), Math.floor(z / U.wobble_cell), 71);
+    if (dd <= U.reach + Math.floor(n * (U.wobble + 1))) out.add(k);
+  }
+  // Fill the gaps between neighbourhoods: a tile with land on both sides along its row, or
+  // along its column, is land too, so the town is one island and the grass between is park.
+  for (let size = -1; size !== out.size && size < 1e6;) {   // until a pass adds nothing
+    size = out.size;
+    const rows = new Map(), cols = new Map();
+    for (const k of out) {
+      const [x, z] = k.split(",").map(Number);
+      const r = rows.get(z) || [x, x], c = cols.get(x) || [z, z];
+      rows.set(z, [Math.min(r[0], x), Math.max(r[1], x)]);
+      cols.set(x, [Math.min(c[0], z), Math.max(c[1], z)]);
+    }
+    for (const [z, [x0, x1]] of rows) for (let x = x0; x <= x1; x++) out.add(key(x, z));
+    for (const [x, [z0, z1]] of cols) for (let z = z0; z <= z1; z++) out.add(key(x, z));
+  }
+  return out;
+}
+
+// Tiles of land touching the sky, and how far each land tile is from it.
+export function fromCoast(landSet, limit = 64) {
+  const coast = [...landSet].filter((k) => {
+    const [x, z] = k.split(",").map(Number);
+    return N4.some(([dx, dz]) => !landSet.has(key(x + dx, z + dz)));
+  });
+  return spread(coast, (x, z) => landSet.has(key(x, z)), limit);
+}
+
+// The rock under the outline: one column per land tile, deeper the further it is from the
+// coast, so any shape tapers to a point. Earth on top, stone below, a jagged bottom.
+export function rockUnder(landSet, U) {
+  const out = [], dist = fromCoast(landSet);
+  for (const [k, dd] of dist) {
+    const [x, z] = k.split(",").map(Number);
+    const deep = U.top + U.lip + dd * U.slope * (0.75 + rand(x, z, 81) * U.jag);
+    const earth = Math.min(deep, U.earth_depth);
+    out.push([x + 0.5, -U.top - earth / 2, z + 0.5, 1, earth, 1, pickOf(U.earth, rand(x, z, 82))]);
+    if (deep > earth + U.top) {
+      const h = deep - earth - U.top;
+      out.push([x + 0.5, -U.top - earth - h / 2, z + 0.5, 1, h, 1, pickOf(U.stone, rand(x, z, 83))]);
+    }
+  }
+  return out;
+}
+
+export function rockDepth(landSet, U) {
+  const boxes = rockUnder(landSet, U);
+  return boxes.length ? undersideBottom(boxes) : 1;
+}
+
+// Water on land next to the sky pours over: a fall every period tiles along the coast, the rest
+// is a grassy bank. Returns { spills: [x, z, dx, dz], banks: Set }.
+export function coastWater(doc, landSet, W) {
+  const spills = [], banks = new Set(), kind = kindAt(doc);
+  for (const k of landSet) {
+    const [x, z] = k.split(",").map(Number);
+    if (kind(x, z) !== "water") continue;
+    const out = N4.find(([dx, dz]) => !landSet.has(key(x + dx, z + dz)));
+    if (!out) continue;
+    if ((x + z + W.offset) % W.period < W.width) spills.push([x, z, out[0], out[1]]);
+    else banks.add(k);
+  }
+  return { spills, banks };
+}
+
+// Streets nothing stands beside are drawn as grass: they lead nowhere.
+export function quietStreets(doc, S) {
+  const [w, d] = doc.size, inside = (x, z) => x >= 0 && z >= 0 && x < w && z < d;
+  const near = spread(built(doc), inside, S.serve);
+  const out = new Set(), kind = kindAt(doc);
+  for (let z = 0; z < d; z++) {
+    for (let x = 0; x < w; x++) {
+      const k = kind(x, z);
+      if ((k === "street" || k === "avenue") && !near.has(key(x, z))) out.add(key(x, z));
+    }
+  }
+  return out;
+}
+
+// Big patches of open grass become parks: a hedge round the edge and a pond in the middle.
+// Returns { ponds: Set, boxes }.
+export function parks(doc, landSet, quiet, P) {
+  const kind = kindAt(doc), trees = doc.treeSet || new Set();
+  const open = (x, z) => landSet.has(key(x, z)) && (kind(x, z) === "grass" || quiet.has(key(x, z)));
+  const seen = new Set(), ponds = new Set(), boxes = [];
+  for (const start of landSet) {
+    const [sx, sz] = start.split(",").map(Number);
+    if (seen.has(start) || !open(sx, sz)) continue;
+    const patch = [start];
+    seen.add(start);
+    for (let i = 0; i < patch.length; i++) {
+      const [x, z] = patch[i].split(",").map(Number);
+      for (const [dx, dz] of N4) {
+        const n = key(x + dx, z + dz);
+        if (!seen.has(n) && open(x + dx, z + dz)) {
+          seen.add(n);
+          patch.push(n);
+        }
+      }
+    }
+    if (patch.length < P.min_tiles) continue;
+    const inPatch = new Set(patch);
+    const depth = spread(patch.filter((k) => {
+      const [x, z] = k.split(",").map(Number);
+      return N4.some(([dx, dz]) => !inPatch.has(key(x + dx, z + dz)));
+    }), (x, z) => inPatch.has(key(x, z)), 64);
+    let middle = start, best = -1;
+    for (const [k, dd] of depth) if (dd > best || (dd === best && k < middle)) [middle, best] = [k, dd];
+    const r = Math.min(P.pond_radius, best - 2);
+    const [mx, mz] = middle.split(",").map(Number);
+    for (const k of patch) {
+      const [x, z] = k.split(",").map(Number);
+      if (r >= 1 && Math.hypot(x - mx, z - mz) <= r + 0.3) ponds.add(k);
+      else if (depth.get(k) === 0 && !trees.has(k)) {
+        boxes.push([x + 0.5, P.hedge / 2, z + 0.5, 0.9, P.hedge, 0.9, pickOf(P.hedge_colours, rand(x, z, 91))]);
+      } else if (depth.get(k) === Math.max(1, r + 1) && rand(x, z, 92) < P.bench_chance) {
+        boxes.push([x + 0.5, 0.06, z + 0.5, 0.42, 0.12, 0.14, P.bench]);
+      }
+    }
+  }
+  return { ponds, boxes };
 }

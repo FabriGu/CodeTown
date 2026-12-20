@@ -7,7 +7,7 @@
 - [x] 4. Streets, plaza, props, neighbourhoods (`progress/14-streets/`)
 - [x] 5. Age signal (Python + test) and crumbling look (`progress/15-age/`)
 - [x] 6. Broken signal (Python + test) and pixel fire (`progress/16-fire/`)
-- [ ] 6b. Organic island: land mask, coastline, quiet streets, parks, sites as foundations
+- [x] 6b. Organic island: land mask, coastline, quiet streets, parks, sites as foundations (`progress/20-organic/`)
 - [ ] 6c. District cores: tallest-first from each district's middle (Python + test)
 - [ ] 7. Recent-only scaffolding (Python + test) and real scaffolding
 - [ ] 8. Ambient townsfolk

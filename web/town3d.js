@@ -12,7 +12,7 @@ const NEEDED = ["PX_PER_UNIT", "BACKGROUND", "FACES", "GROUND", "TILE_THICKNESS"
   "TREE", "WALLS", "ALTERNATE_SHADE", "AMBER", "ROOFS", "ROOF_PX", "FOCUS_ROOF", "GLASS",
   "WINDOW", "WEED", "FIRE", "WAREHOUSE", "ROADS", "ROAD_LIFT", "LINES", "TRANSIT", "DITHER",
   "CAMERA", "LABEL", "SCARVES", "CLAWD", "POSES", "SCAFFOLD", "SITE", "FLAG", "HALL", "DROP", "PULSE",
-  "SKY", "ISLAND", "FALLS", "CLOUDS", "ROCKS", "BRIDGE", "STREETS", "AGE"];
+  "SKY", "ISLAND", "FALLS", "CLOUDS", "ROCKS", "BRIDGE", "STREETS", "AGE", "PARKS"];
 const proj = new THREE.Vector3(), goal = new THREE.Vector3(), offset = new THREE.Vector3(),
   delta = new THREE.Vector3(), world = new THREE.Vector3();
 const dropM = new THREE.Matrix4(), dropP = new THREE.Vector3(), dropS = new THREE.Vector3(),
@@ -124,13 +124,16 @@ class Boxes {
 function ground(doc) {
   const boxes = new Boxes();
   const t = LOOK.TILE_THICKNESS;
-  const bank = new Set(I.banks(doc.tiles, doc.legend, LOOK.FALLS).map(([x, z]) => `${x},${z}`));
+  const isle = doc.isle, bank = isle.coast.banks;
   const bridge = new Set((doc.bridges || []).map(([x, z]) => `${x},${z}`));
   const of = I.districtOf(doc);
   doc.tiles.forEach((row, z) => {
     for (let x = 0; x < row.length; x++) {
-      const isBank = bank.has(`${x},${z}`);
-      const kind = bridge.has(`${x},${z}`) ? "water" : doc.legend[row[x]];
+      const at = `${x},${z}`;
+      if (!isle.land.has(at)) continue;
+      const isBank = bank.has(at);
+      const kind = bridge.has(at) || isle.park.ponds.has(at) ? "water"
+        : isle.quiet.has(at) ? "grass" : doc.legend[row[x]];
       const top = kind === "water" && !isBank ? -LOOK.WATER_DROP : 0;
       const k = 1 - 0.03 * ((x * 7 + z * 13) % 3);
       const base = isBank ? LOOK.ISLAND.bank
@@ -206,14 +209,22 @@ function flow(mesh, t) {
   mesh.instanceColor.needsUpdate = true;
 }
 
+// Which tiles are land, which water spills, which streets lead nowhere, where the parks are.
+function islandMask(doc) {
+  doc.treeSet = new Set(doc.trees.map(([x, z]) => `${x},${z}`));
+  const landSet = I.land(doc, LOOK.ISLAND), quiet = I.quietStreets(doc, LOOK.STREETS);
+  doc.isle = { land: landSet, quiet, coast: I.coastWater(doc, landSet, LOOK.FALLS),
+    park: I.parks(doc, landSet, quiet, LOOK.PARKS), depth: I.rockDepth(landSet, LOOK.ISLAND) };
+}
+
 function islandParts(doc) {
-  const deep = I.depth(doc.size, LOOK.ISLAND), fall = deep * LOOK.FALLS.fall;
-  const spills = I.spills(doc.tiles, doc.legend, LOOK.FALLS);
-  view.townGroup.add(addAll(new Boxes(), I.underside(doc.size, LOOK.ISLAND)).mesh(view.box));
+  const deep = doc.isle.depth, fall = deep * LOOK.FALLS.fall;
+  const spills = doc.isle.coast.spills;
+  view.townGroup.add(addAll(new Boxes(), I.rockUnder(doc.isle.land, LOOK.ISLAND)).mesh(view.box));
+  view.townGroup.add(addAll(new Boxes(), doc.isle.park.boxes).mesh(view.box));
   view.townGroup.add(addAll(new Boxes(), I.falls(spills, fall, LOOK.FALLS)).mesh(view.box));
   view.townGroup.add(addAll(new Boxes(),
     I.bridgeBoxes(doc.bridges || [], LOOK.BRIDGE)).mesh(view.box));
-  doc.treeSet = new Set(doc.trees.map(([x, z]) => `${x},${z}`));
   view.townGroup.add(addAll(new Boxes(), I.props(doc, LOOK.STREETS)).mesh(view.box));
   view.flow = flowMesh(spills, fall);
   view.townGroup.add(view.flow);
@@ -243,6 +254,7 @@ function drift(t) {
 function trees(doc) {
   const T = LOOK.TREE, trunks = new Boxes(), crowns = new Boxes();
   for (const [x, z] of doc.trees) {
+    if (!doc.isle.land.has(`${x},${z}`) || doc.isle.park.ponds.has(`${x},${z}`)) continue;
     trunks.add(x + 0.5, T.trunk_height / 2, z + 0.5, T.trunk_width, T.trunk_height,
       T.trunk_width, colour(T.trunk));
     crowns.add(x + 0.5, T.trunk_height + T.crown / 2, z + 0.5, T.crown, T.crown, T.crown,
@@ -529,11 +541,26 @@ function rebuildSites() {
   view.sitesMesh = null;
   if (!view.live?.sites?.length) return;
   const boxes = new Boxes(), T = LOOK.SITE;
-  const { plots, ground } = L.siteBoxes(view.live.sites, view.doc.size, T, LOOK.PX_PER_UNIT);
+  const { plots } = L.siteBoxes(view.live.sites, view.doc.size, T, LOOK.PX_PER_UNIT);
   const t = LOOK.TILE_THICKNESS;
-  for (const [x, z] of ground) {
-    const k = 1 - 0.03 * ((x * 7 + z * 13) % 3);
-    boxes.add(x + 0.5, -t / 2, z + 0.5, 1, t, 1, colour(LOOK.GROUND.grass, k));
+  // A site off the island gets a small yard of its own: dug earth round it, rock beneath.
+  const yard = new Set();
+  for (const site of view.live.sites) {
+    const [sx, sz] = site.tile;
+    for (let dx = -1; dx <= site.size; dx++) {
+      for (let dz = -1; dz <= site.size; dz++) {
+        const k = `${sx + dx},${sz + dz}`;
+        if (!view.doc.isle.land.has(k)) yard.add(k);
+      }
+    }
+  }
+  for (const k of yard) {
+    const [x, z] = k.split(",").map(Number);
+    const c = I.rand(x, z, 5) < 0.5 ? LOOK.GROUND.site : LOOK.GROUND.grass;
+    boxes.add(x + 0.5, -t / 2, z + 0.5, 1, t, 1, colour(c, 1 - 0.03 * ((x * 7 + z * 13) % 3)));
+  }
+  for (const [x, y, z, sx, sy, sz, c] of I.rockUnder(yard, { ...LOOK.ISLAND, slope: LOOK.ISLAND.slope * 0.6 })) {
+    boxes.add(x, y, z, sx, sy, sz, colour(c));
   }
   for (const [bx, by, bz, sx, sy, sz, role, i] of plots) {
     const site = view.live.sites[i];
@@ -1052,6 +1079,7 @@ function burn(mesh, t) {
 }
 
 function fillTownGroup(doc) {
+  islandMask(doc);
   view.townGroup.add(ground(doc).mesh(view.box));
   islandParts(doc);
   for (const part of trees(doc)) view.townGroup.add(part.mesh(view.box));
@@ -1097,10 +1125,18 @@ function townBounds(doc) {
   if (doc.hall) grow([doc.hall[0], doc.hall[1], 1], LOOK.HALL.height);
   if (box.isEmpty()) grow([0, 0, Math.max(...doc.size)], 0);
   // The island is the picture too: its land and the top of the rock below it stay in frame.
-  const [w, d] = doc.size, below = -I.depth(doc.size, LOOK.ISLAND) * LOOK.CAMERA.show_depth;
-  box.expandByPoint(world.set(w / 2, below, d / 2));
-  box.expandByPoint(world.set(0, 0, 0));
-  box.expandByPoint(world.set(w, 0, d));
+  const land = doc.isle.land, xs = [], zs = [];
+  for (const k of land) {
+    const [x, z] = k.split(",").map(Number);
+    xs.push(x);
+    zs.push(z);
+  }
+  if (xs.length) {
+    const x0 = Math.min(...xs), x1 = Math.max(...xs) + 1, z0 = Math.min(...zs), z1 = Math.max(...zs) + 1;
+    box.expandByPoint(world.set(x0, 0, z0));
+    box.expandByPoint(world.set(x1, 0, z1));
+    box.expandByPoint(world.set((x0 + x1) / 2, -doc.isle.depth * LOOK.CAMERA.show_depth, (z0 + z1) / 2));
+  }
   return box;
 }
 
