@@ -55,3 +55,19 @@ One line per step. Each step folder has `before.png` and `now.png`.
   sent as `edits` in the live message. A building whose count rises while it is already
   scaffolded gets `PULSE_REPEAT` in `web/look.js`: one 0.6 s blink at about half the first
   edit's strength (`repeatEdits` in `web/live.js`). Tests: crowd count, node `repeatEdits`.
+- **15-transcript-batching**: fixed, found by the first real take. Its figure reached the first
+  building 6.8 s after the file changed, and all three edits showed at once. Cause: `claude -p`
+  appends to its transcript once per API round, and Claude made its three Edit calls in one
+  round. Now the transcript only says a session is at work in the main checkout (written in the
+  last 15 min, `watch.MAIN_LIVE`); the main checkout's own `Observer`, polled every 1 s while one
+  is (every 10 s otherwise, to keep its baseline), reports each change as it lands. Claude's
+  `api-request-blob` lines, which repeat every tool call, are skipped (they doubled every read).
+  Re-measured: main checkout mean 1.3 s, worst 2.2 s; worktree mean 2.1 s, worst 2.3 s; CPU
+  4.1% while a session is live (3.0% in round 1, which never polled the main checkout).
+- **live proof, main checkout**: `demo-main.mp4` and `demo-main.gif` (3.5 MB), 30 s.
+  `scripts/demo.py ~/Projects/auto_podcast progress/demo-main --where main`: a real `claude -p`
+  session in a scratch clone's main checkout edits `main.py`, `src/stereo_tts.py` and the
+  Arduino `.ino` in one API round. First file changed at 14.2 s, the figure stood at `main.py`
+  at 16.7 s: 2.6 s. Each edit showed on its own (three edit stills), then it walked home.
+  `demo-main-arrived.png` is that frame. `FINAL-2.png`: round 1's code on the same kind of
+  session (an "agent" standing at Town Hall from its reads, nothing scaffolded) next to it.

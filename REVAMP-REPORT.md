@@ -104,3 +104,72 @@ It is a checkout of the first commit only (5f448f2), clean, with no uncommitted 
 tracked file in it exists here, in the same or a newer version. It has one thing this repo
 lacks: `excalidraw.log`, 255 bytes, four log lines from an Excalidraw MCP server starting on
 2026-10-05, gitignored there. Nothing worth bringing over. I didn't change or delete the folder.
+
+# Round 2, 2026-12-20: main-checkout sessions
+
+Owner decisions on round 1: draw main-checkout sessions (this round); keep `HOME_AFTER = 8.0`,
+`DITHER.levels 32` and `CLAWD.voxel 0.11`; pushing `progress/` media is approved.
+
+## What changed
+
+| Step | What | Where |
+|---|---|---|
+| Cause | Watch skipped the main checkout everywhere (`wt.path == self.repo_root: continue`), the transcript tail kept only `Read` calls, and the crowd moved no non-orchestrator on a read. A session in the main checkout made no events. | `progress/LOG.md` 10 |
+| Main checkout | A Claude transcript in the repo's own `~/.claude/projects/<cwd slug>/`, written in the last 15 min, means a session is at work there. While one is, the main checkout's files are checked every second and each change is drawn as that session's figure, labelled "main checkout" (team `main`, an implementer with no worktree). With no session, an edit there (an editor) isn't drawn. Worktrees work as before. | `watch.py`, `transcripts.py`, `watch_ui.py` |
+| Latency | New transcripts are found every 1 s poll, not every 10 s rescan, and a worktree's own session waking it on an edit means it's polled at 1 s too. Walks to a changed building take at most 1.5 s (`crowd.WALK_BUDGET`): a far one is a run, and the browser follows each figure's own `step_time`. | `watch.py`, `crowd.py`, `web/live.js` |
+| Edit order | Same-poll changes come in mtime order, not `git ls-files` order. | `observer.py` |
+| Repeat edits | A building edited again while already scaffolded blinks once, softer and shorter (`PULSE_REPEAT`). | `crowd.py`, `townjson.py`, `web/town3d.js`, `web/look.js` |
+| Proof | `scripts/demo.py --where main` runs the Claude session in a scratch clone's main checkout and prints the time from the first file change to the figure standing at its building. `scripts/latency.py` measures edit-to-event and CPU. | `scripts/` |
+
+Found on the way: Claude Code appends to its transcript once per API round, so three Edit calls
+in one round arrived together, 5 s late (the first take: 6.8 s to the building). That is why
+edits come from the files and the transcript only says who is at work. Its `api-request-blob`
+lines repeat every tool call, which doubled every read in the event stream; they're skipped.
+
+## Latency (`scripts/latency.py .` on this repo, 4 trials each, edit to event)
+
+| | Main checkout | Worktree | CPU, idle, watch + git |
+|---|---|---|---|
+| Round 1 (b5aba95) | never seen | mean 3.9 s, worst 6.4 s (10 s by design) | 3.0% |
+| Round 2 | mean 1.3 s, worst 2.2 s | mean 2.1 s, worst 2.3 s | 4.1% while a session is live |
+
+End to end in the real demo (`progress/demo-main.mp4`, `claude -p` in auto_podcast's scratch
+main checkout): first file changed at 14.2 s, figure at `main.py` at 16.7 s, **2.6 s**.
+`progress/FINAL-2.png` puts round 1's code on the same kind of session (an "agent" stuck at Town
+Hall from its reads, nothing scaffolded) next to round 2's arrival frame.
+
+## Tests (last commit)
+
+```
+python3 -m unittest           Ran 855 tests ... OK (skipped=201)
+.venv/bin/python -m unittest  Ran 855 tests ... OK (skipped=1)
+node --test web/              tests 31, pass 31, fail 0
+```
+
+New: `test_transcripts.MainCheckoutSessionTest` (main only, worktree only, both, an editor
+with no session isn't drawn, the edit shows on the next poll, request-log lines don't repeat
+calls, an old transcript isn't replayed), `test_observer` edit order, `test_crowd` main-checkout
+walk within the budget plus the repeat count, node `repeatEdits` and per-figure `step_time`.
+One old test pinned "a session reading main-checkout files is a plain agent"; it now expects the
+main-checkout implementer.
+
+## Still rough
+
+- **Two sessions at once in the main checkout share one figure** (the newest transcript's). Their
+  edits can't be told apart from the files.
+- **The main checkout is checked every second for 15 minutes after its session's last
+  transcript write**, editor changes included: while Claude is at work there, your own edits are
+  drawn as Claude's.
+- **A far building is a run**: capping the walk at 1.5 s makes a cross-town visit a fast dash.
+  `WALK_BUDGET` is one number to raise if that reads badly.
+- The status line reads "main agent:e821e9bc edited main.py"; the figure's label says "main
+  checkout", but the line doesn't yet.
+- The main checkout now costs one `git ls-files` plus a stat of every file every 10 s even with
+  no session (every 1 s with one). Fine on these repos; on a very large one this is the first
+  thing to change (a filesystem watcher, or poll only the files the transcript names).
+- Only Claude Code's transcript folder layout is known for the main checkout; a Cursor or Codex
+  session there isn't drawn.
+- The perf commit (f975e93) holds only `scripts/latency.py`: the worktree wake-up code landed
+  in the commit before it, because both live in `watch.py`.
+- Round 1's rough edges not touched this round still stand (Town Hall far from the skyline,
+  the grown figure overlapping its neighbours, the review findings listed above).

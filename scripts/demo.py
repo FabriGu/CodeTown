@@ -1,16 +1,19 @@
 """Record the live town while an agent edits three files in a scratch copy of a repository.
 
-    python3 scripts/demo.py SOURCE_REPO OUT_BASE [--editor claude|script] [--seconds N]
-                            [--lead N]
+    python3 scripts/demo.py SOURCE_REPO OUT_BASE [--editor claude|script] [--where worktree|main]
+                            [--seconds N] [--lead N]
 
 It clones SOURCE_REPO into a temporary folder (the real repository is only read by `git
 clone`), adds a worktree on branch team/claude/demo, serves the clone with `watch --browser`,
-and records the page while the editor changes three files in the worktree. `--editor claude`
+and records the page while the editor changes three files in the worktree, or with
+`--where main` in the clone's main checkout itself. It prints how long the figure took from the
+first file changing to standing at its building. `--editor claude`
 runs a real `claude -p` session there; `--editor script` appends a comment to each file itself,
 for quick checks. Recording stops a few seconds after all three files are scaffolded and the
 figure is back at Town Hall, or after --seconds. The clip starts --lead seconds before the
 first edit shows, so the wait for the agent to start is cut. It writes OUT_BASE.mp4,
-OUT_BASE.gif and an OUT_BASE-editN.png still as each edit lands.
+OUT_BASE.gif, an OUT_BASE-editN.png still as each edit lands, OUT_BASE-arrived.png when the
+figure first stands at a building and OUT_BASE-end.png as it stops.
 
 Needs the playwright Python package with its Chromium, and ffmpeg. Run by hand.
 """
@@ -101,7 +104,7 @@ class Screencast:
                         "-movflags", "+faststart", "-pix_fmt", "yuv420p", "-crf", "31", "-preset", "slow",
                         base + ".mp4"], check=True)
         subprocess.run([*quiet, "-i", base + ".mp4", "-vf",
-                        "fps=7,scale=420:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=64"
+                        "fps=6,scale=420:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=64"
                         "[p];[b][p]paletteuse=dither=none", base + ".gif"], check=True)
         return len(kept) / max(0.001, kept[-1][0] - kept[0][0])
 
@@ -112,6 +115,8 @@ def main(argv=None):
     parser.add_argument("source")
     parser.add_argument("out_base")
     parser.add_argument("--editor", choices=("claude", "script"), default="claude")
+    parser.add_argument("--where", choices=("worktree", "main"), default="worktree",
+                        help="where the editor works: a worktree, or the main checkout")
     parser.add_argument("--seconds", type=float, default=150.0, help="give up after this long")
     parser.add_argument("--lead", type=float, default=3.0, help="seconds kept before the first edit")
     parser.add_argument("--tail", type=float, default=3.0, help="seconds kept after it is home")
@@ -128,7 +133,9 @@ def main(argv=None):
         env = dict(os.environ, TOWNCODE_SURVEY_DIR=os.path.join(tmp, "survey"))
         server, url = shoot.serve(town, env)
         files = pick_files(url)
-        print("editing:", ", ".join(files), flush=True)
+        place = town if args.where == "main" else worktree
+        print(f"editing in the {args.where}:", ", ".join(files), flush=True)
+        stamps = {rel: os.stat(os.path.join(place, rel)).st_mtime_ns for rel in files}
         with sync_playwright() as p:
             browser = shoot.launch(p)
             page = shoot.open_town(browser, url)
@@ -137,15 +144,22 @@ def main(argv=None):
             cast = Screencast(page, frames_dir)
             began = time.monotonic()
             if args.editor == "claude":
-                claude = claude_edits(worktree, files)
+                claude = claude_edits(place, files)
             edited = seen = 0
-            first = home = None
+            first = home = changed_at = arrived_at = None
             while time.monotonic() - began < args.seconds:
                 elapsed = time.monotonic() - began
                 if args.editor == "script" and edited < len(files) and elapsed >= 3 + 9 * edited:
-                    script_edits(worktree, files[edited:edited + 1], 0)
+                    script_edits(place, files[edited:edited + 1], 0)
                     edited += 1
+                if changed_at is None and any(
+                        os.stat(os.path.join(place, rel)).st_mtime_ns != ns
+                        for rel, ns in stamps.items()):
+                    changed_at = elapsed
                 now = page.evaluate("window.town3d.report()")
+                if changed_at is not None and arrived_at is None and "hammer" in now["poses"].values():
+                    arrived_at = elapsed
+                    page.screenshot(path=f"{base}-arrived.png")
                 if now["scaffolded"] > seen:
                     seen = now["scaffolded"]
                     first = elapsed if first is None else first
@@ -159,13 +173,19 @@ def main(argv=None):
                 page.wait_for_timeout(100)
             ended = time.monotonic() - began
             report = page.evaluate("window.town3d.report()")
+            page.screenshot(path=f"{base}-end.png")
             cast.stop()
             browser.close()
         if claude:
             print("claude said:", (claude.communicate(timeout=120)[0] or "").strip()[-400:])
-        changed = subprocess.run(["git", "-C", worktree, "status", "--short"], check=True,
+        changed = subprocess.run(["git", "-C", place, "status", "--short"], check=True,
                                  capture_output=True, text=True).stdout.split("\n")
-        print(f"{len([c for c in changed if c])} files changed in the worktree; "
+        if changed_at is not None and arrived_at is not None:
+            print(f"first file changed at {changed_at:.1f}s, figure at its building at "
+                  f"{arrived_at:.1f}s: {arrived_at - changed_at:.1f}s")
+        else:
+            print(f"first file changed at {changed_at}, figure never reached a building")
+        print(f"{len([c for c in changed if c])} files changed in the {args.where}; "
               f"{report['fps']} fps; status: {report['line1']} | {report['line2']}")
         if first is None:
             raise SystemExit("no edit ever showed in the town; nothing to record")

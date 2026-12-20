@@ -80,13 +80,13 @@ the newest activity, keeping the Clawd and where it is heading in shot, and retu
 town when everyone is home; `1`–`9` follow one Clawd, `0` goes back to automatic, and moving the
 camera yourself pauses it. It serves this machine only and never changes the repository.
 
-Watch draws agents working in the repository itself and in its worktrees. A Claude Code
-session started in PATH (the main checkout) is drawn from its transcript in
-`~/.claude/projects/`, which watch only reads: its figure, labelled "main checkout", leaves Town
-Hall within about a second of the first edit and reaches the building within about 3 s (a far
-building is a run). A worktree is watched through its files, and its own session's transcript
-wakes it, so its first edit shows as quickly. An edit made with no agent session in the main
-checkout (your editor) isn't drawn. When several edits land at once, the Clawd visits them in
+Watch draws agents working in the repository itself and in its worktrees. While a Claude Code
+session started in PATH (the main checkout) is at work, which watch tells from its transcript in
+`~/.claude/projects/` (only read), the main checkout's files are checked every second and each
+change is that session's: its figure, labelled "main checkout", leaves Town Hall about a second
+after the first edit and stands at the building within about 3 s (a far building is a run). A
+worktree is watched the same way through its files, and its own session's transcript wakes it.
+An edit in the main checkout with no session at work (your editor) isn't drawn. When several edits land at once, the Clawd visits them in
 the order they were made, and a building edited again while already under scaffolding gives a
 short blink.
 
