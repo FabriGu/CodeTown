@@ -19,7 +19,7 @@ LETTERS = {"grass": "g", "water": "w", "quay": "q", "dock": "d", "avenue": "a",
            "street": "s", "lot": "l", "plot": "p", "vacant": "v", "site": "c"}
 
 MOTION = ("tile", "facing", "path_i", "walk_t")
-LIVE_FIELDS = ("scaffold", "sites", "flags", "status", "camera")
+LIVE_FIELDS = ("scaffold", "edits", "sites", "flags", "status", "camera")
 
 
 def road(r):
@@ -106,7 +106,8 @@ def clawd(c, live, follow, team_colours):
             "scarf": team_colours.get(c.team or "", c.colour), "label": label,
             "follow": follow.get(c.agent_id), "tile": list(c.tile), "facing": list(c.facing),
             "pose": c.pose, "path": [list(t) for t in c.path], "path_i": c.path_i,
-            "walk_t": round(c.walk_t, 3), "flag": c.flag_building}
+            "walk_t": round(c.walk_t, 3), "step_time": round(c.step_time, 4),
+            "flag": c.flag_building}
 
 
 def live_state(live, director):
@@ -120,6 +121,7 @@ def live_state(live, director):
         "clawds": {c.agent_id: clawd(c, live, follow, tc)
                    for c in sorted(live.crowd.clawds(), key=lambda c: c.agent_id)},
         "scaffold": {m: tc.get(team, 0) for m, team in sorted(live.scaffold().items())},
+        "edits": dict(sorted(live.edits().items())),
         "sites": [{"path": p, "tile": [x, y], "size": size, "scarf": tc.get(team, 0)}
                   for p, (x, y, size, team) in sorted(live.sites().items())],
         "flags": [{"agent": present.get(wt, wt), "building": mod, "scarf": tc.get(team, 0)}

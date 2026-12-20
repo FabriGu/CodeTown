@@ -112,6 +112,8 @@ export const POSES = { hammer: { time: 1.5, bounces: 6, height_px: 4 },
 export const SCAFFOLD = { pole: 0.14, rail: 0.1, rail_every_px: 6, gap: 0.08, over_px: 3, brighten: 1.3 };
 // A building flashes toward colour when its first edit lands: flashes blinks over time seconds.
 export const PULSE = { colour: [255, 244, 200], time: 1.6, flashes: 3, strength: 0.85 };
+// A building edited again while already scaffolded: one short, softer blink.
+export const PULSE_REPEAT = { colour: [255, 244, 200], time: 0.6, flashes: 1, strength: 0.45 };
 export const SITE = { colour: [232, 128, 48], width: 0.7, height_px: 0.5, frame: 0.05, frame_px: 1.5 };
 export const FLAG = { pole: [220, 220, 228], pole_height: 1.1, pole_width: 0.04,
   cloth_width: 0.36, cloth_height: 0.22 };

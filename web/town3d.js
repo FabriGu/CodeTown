@@ -26,7 +26,7 @@ const view = { doc: null, scene: null, townGroup: null, liveGroup: null, box: nu
   dither: null, selected: null, live: null,
   offset: 0, clawds: new Map(), scaffoldMesh: null, sitesMesh: null, flagsMesh: null,
   source: null, mode: L.AUTO, centres: null, places: null, home: null, labels: new Map(), labelsShown: 0, controls: null,
-  drops: new Map(), dropBases: new Map(), pulses: new Map(), scaffolded: new Set(), townFetchId: 0, reconnectTimer: null };
+  drops: new Map(), dropBases: new Map(), pulses: new Map(), scaffolded: new Set(), edits: {}, townFetchId: 0, reconnectTimer: null };
 
 const town3d = {
   ready: false, error: null, live: false,
@@ -631,6 +631,14 @@ function syncLive(tick) {
     if (!all) for (const path of now) if (!view.scaffolded.has(path)) startPulse(path);
     view.scaffolded = now;
   }
+  if (all || "edits" in tick) {
+    if (!all) {
+      for (const path of L.repeatEdits(view.edits, view.live.edits, view.scaffolded)) {
+        startPulse(path, LOOK.PULSE_REPEAT);
+      }
+    }
+    view.edits = { ...(view.live.edits || {}) };
+  }
   if (all || "sites" in tick) {
     view.liveGroup.remove(view.sitesMesh);
     rebuildSites();
@@ -693,7 +701,7 @@ function applyDrops(now) {
   }
 }
 
-function startPulse(path) {
+function startPulse(path, look = LOOK.PULSE) {
   const index = view.doc.buildings.findIndex((b) => b.path === path);
   if (index < 0 || view.pulses.has(path)) return;
   const parts = [];
@@ -705,19 +713,20 @@ function startPulse(path) {
       parts.push({ mesh, i, base });
     });
   }
-  view.pulses.set(path, { start: performance.now() / 1000, parts });
+  view.pulses.set(path, { start: performance.now() / 1000, parts, look });
 }
 
 function applyPulses(now) {
   if (!view.pulses.size) return;
-  const flash = colour(LOOK.PULSE.colour), c = new THREE.Color();
+  const c = new THREE.Color();
   for (const [path, pulse] of view.pulses) {
-    const elapsed = now - pulse.start, k = L.pulseAmount(elapsed, LOOK.PULSE);
+    const flash = colour(pulse.look.colour);
+    const elapsed = now - pulse.start, k = L.pulseAmount(elapsed, pulse.look);
     for (const { mesh, i, base } of pulse.parts) {
       mesh.setColorAt(i, c.copy(base).lerp(flash, k));
       mesh.instanceColor.needsUpdate = true;
     }
-    if (elapsed >= LOOK.PULSE.time) view.pulses.delete(path);
+    if (elapsed >= pulse.look.time) view.pulses.delete(path);
   }
 }
 
@@ -838,7 +847,7 @@ function placeClawds(now, camera) {
     obj.userData.top = (B.height + B.size) * C.voxel * grow;
     const at = L.walkPosition(rec, now, view.doc.step_time);
     const lift = L.poseLift(rec, now, LOOK.POSES, LOOK.PX_PER_UNIT);
-    const step = at.moving ? 1 + (Math.floor((now - rec.at) / view.doc.step_time) % 2) : 0;
+    const step = at.moving ? 1 + (Math.floor((now - rec.at) / (rec.step_time || view.doc.step_time)) % 2) : 0;
     obj.userData.frames.forEach((m, i) => { m.visible = i === step; });
     const bob = at.moving && step === 1 ? LOOK.CLAWD.bob_px / LOOK.PX_PER_UNIT : 0;
     obj.position.set(at.x, lift + bob, at.z);

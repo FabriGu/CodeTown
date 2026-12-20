@@ -98,6 +98,24 @@ class CrowdTest(unittest.TestCase):
         self.assertEqual(cl.path[-1], _stand(self.tmap, "app/main.py"))
         self.assertEqual(cl.queue, (("edit", "core/notes.py"),))
 
+    def test_main_checkout_session_walks_to_its_edit_and_repeats_count(self):
+        c = self._crowd()
+        main = Agent("agent:s1", "implementer", "main", None)
+        self._apply(c, [Event("edit", main, "app/main.py", 0.0)], colours={"main": 1})
+        cl = c.clawds()[0]
+        self.assertEqual((cl.pose, cl.path[0], cl.path[-1]),
+                         ("walk", self.hall, _stand(self.tmap, "app/main.py")))
+        self.assertEqual(c.effective_scaffold(watch.WatchState())["app/main.py"], "main")
+        self.assertEqual(c.edit_counts, {"app/main.py": 1})
+        walked = 0.0
+        while cl.pose == "walk":
+            c.step(0.05)
+            walked += 0.05
+        self.assertLessEqual(walked, crowd.WALK_BUDGET + 0.051)   # a far building is a run
+        self.assertEqual(cl.pose, "hammer")
+        self._apply(c, [Event("edit", main, "app/main.py", 1.0)], colours={"main": 1}, now=1.0)
+        self.assertEqual(c.edit_counts, {"app/main.py": 2})
+
     def test_create_walks_to_site(self):
         c = self._crowd()
         st = watch.WatchState(sites=["app/new.py"])
@@ -390,7 +408,7 @@ class CrowdTest(unittest.TestCase):
         cl = c.clawds()[0]
         c.step(crowd.WORK_TIME + crowd.HOME_AFTER - 1.0)
         self.assertEqual((cl.pose, cl.at_hall), ("idle", False))
-        c.step(1.0)
+        c.step(1.01)   # a hair over: the clock is a float sum of small steps
         self.assertEqual((cl.pose, cl.at_hall), ("walk", True))
         _until_idle(c)
         self.assertEqual(cl.tile, self.hall)

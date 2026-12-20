@@ -107,7 +107,7 @@ class SimulationTest(unittest.TestCase):
     def setUp(self):
         self.live, self.director, self.site = FakeLive(), FakeDirector(), _site()
         self.snapshots = queue.Queue()
-        self.states = [{"version": 1, "clawds": {}, "scaffold": {}, "sites": [], "flags": [],
+        self.states = [{"version": 1, "clawds": {}, "scaffold": {}, "edits": {}, "sites": [], "flags": [],
                         "status": ["a", ""], "camera": None}]
         self.builds = []
         patcher = mock.patch.object(townjson, "live_state",

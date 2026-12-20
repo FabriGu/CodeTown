@@ -59,7 +59,7 @@ class RecordTest(unittest.TestCase):
         f.feed(WALK)
         rec = f.step()["clawds"]["w1/task-1"]
         self.assertEqual(set(rec), {"id", "role", "team", "scarf", "label", "follow", "tile",
-                                    "facing", "pose", "path", "path_i", "walk_t", "flag"})
+                                    "facing", "pose", "path", "path_i", "walk_t", "step_time", "flag"})
         self.assertEqual(rec["role"], "implementer")
         self.assertEqual(rec["team"], "world")
         self.assertEqual(rec["scarf"], 3)
@@ -75,7 +75,7 @@ class RecordTest(unittest.TestCase):
         text = json.dumps(townjson.state_message(cur, 0.1))
         self.assertNotIn("def ", text)
         msg = json.loads(text)
-        self.assertEqual(set(msg), {"t", "version", "clawds", "scaffold", "sites", "flags",
+        self.assertEqual(set(msg), {"t", "version", "clawds", "scaffold", "edits", "sites", "flags",
                                     "status", "camera"})
         self.assertEqual(msg["status"][1], "world task 1 edited app/main.py")
         self.assertEqual(msg["camera"], "w1/task-1")
@@ -132,7 +132,7 @@ CLAWD = {"id": "a", "role": "implementer", "team": "world", "scarf": 0, "label":
 
 
 def _live(**kw):
-    base = {"version": 1, "clawds": {"a": dict(CLAWD)}, "scaffold": {}, "sites": [], "flags": [],
+    base = {"version": 1, "clawds": {"a": dict(CLAWD)}, "scaffold": {}, "edits": {}, "sites": [], "flags": [],
             "status": ["line1", "line2"], "camera": "a"}
     base.update(kw)
     return base

@@ -261,6 +261,9 @@ class LiveTown:
     def scaffold(self):
         return self.crowd.effective_scaffold(self.state)
 
+    def edits(self):
+        return dict(self.crowd.edit_counts)
+
     def sites(self):
         site_paths = self.crowd.effective_sites(self.state)
         layout = watch_sites.layout_sites(self.m, site_paths)

@@ -18,6 +18,7 @@ PEER_TIME = 3.0
 TOUR_STAY = 4.0
 WORK_TIME = 1.5      # hammering at a building it came to change
 HOME_AFTER = 8.0     # quiet seconds at that building before it walks back to Town Hall
+WALK_BUDGET = 1.5    # most seconds a walk to a changed building takes: a far one is a run
 MAX_QUEUE = 3        # changed files waiting for a visit; older ones are scaffolded but skipped
 HOP_HEIGHTS = (15, 8, 4)
 HOP_TIME = 0.15
@@ -111,6 +112,7 @@ class CrowdClawd:
     reserved_tile: tuple[int, int] | None = None
     queue: tuple[tuple[str, str], ...] = ()
     work_until: float = 0.0
+    step_time: float = game.STEP_TIME
 
 
 STANDING_GOALS = frozenset({"module", "nearest", "tour", "read", "hall"})
@@ -136,6 +138,7 @@ class Crowd:
         self._site_paths: set[str] = set()
         self._site_path_wts: dict[str, str] = {}
         self._provisional_wts: dict[str, str] = {}
+        self.edit_counts: dict[str, int] = {}   # building -> changes seen, for the repeat pulse
         self._reviewer_tours: dict[str, tuple[str, ...]] = {}
         self._state = watch.WatchState()
         self._now = 0.0
@@ -250,6 +253,9 @@ class Crowd:
             start = c.tile
         c.path = self._route(start, goal)
         c.path_i = 0
+        c.step_time = game.STEP_TIME
+        if reason in WORK_GOALS and len(c.path) > 1:
+            c.step_time = min(game.STEP_TIME, WALK_BUDGET / len(c.path))  # arrives a step after the last tile
         c.at_hall = reason == "hall"
         c.goal_module = module
         c.goal_kind = reason
@@ -285,6 +291,7 @@ class Crowd:
             return
         _, mod, goal = self._goal_tile(path, state)
         if goal == "module":
+            self.edit_counts[mod] = self.edit_counts.get(mod, 0) + 1
             self._provisional[mod] = agent.team or ""
             if agent.worktree:
                 self._provisional_wts[mod] = agent.worktree
@@ -495,7 +502,7 @@ class Crowd:
     def _advance_walk(self, c: CrowdClawd, dt: float, now: float) -> bool:
         if c.pose != "walk" or not c.path:
             return False
-        c.walk_t += dt / game.STEP_TIME
+        c.walk_t += dt / c.step_time
         while c.walk_t >= 1.0 and c.path_i + 1 < len(c.path):
             c.path_i += 1
             c.tile = c.path[c.path_i]

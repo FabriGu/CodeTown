@@ -11,14 +11,14 @@ export function offsetFor(clientSeconds, t) {
 }
 
 // Python's crowd interpolates between path[path_i] and path[path_i + 1] by walk_t and moves on
-// one tile per step_time; this walks on from where the record left off.
+// one tile per step_time (the record's own, when it hurries); this walks on from where the record left off.
 export function walkPosition(rec, now, stepTime) {
   const path = rec.path || [];
   if (rec.pose !== "walk" || path.length < 2) {
     return { x: rec.tile[0] + 0.5, z: rec.tile[1] + 0.5, facing: rec.facing, moving: false, step: 0 };
   }
   const last = path.length - 1;
-  const progress = rec.path_i + rec.walk_t + Math.max(0, now - rec.at) / stepTime;
+  const progress = rec.path_i + rec.walk_t + Math.max(0, now - rec.at) / (rec.step_time || stepTime);
   if (progress >= last) {
     const [x, z] = path[last], [px, pz] = path[last - 1];
     return { x: x + 0.5, z: z + 0.5, facing: [x - px, z - pz], moving: false, step: last };
@@ -58,7 +58,7 @@ export function applyState(msg) {
   return {
     version: msg.version,
     clawds: new Map(msg.clawds.map((r) => [r.id, { ...r, at: msg.t }])),
-    scaffold: msg.scaffold, sites: msg.sites, flags: msg.flags, status: msg.status,
+    scaffold: msg.scaffold, edits: msg.edits || {}, sites: msg.sites, flags: msg.flags, status: msg.status,
     camera: msg.camera,
   };
 }
@@ -66,7 +66,7 @@ export function applyState(msg) {
 export function applyTick(live, msg) {
   for (const r of msg.clawds || []) live.clawds.set(r.id, { ...r, at: msg.t });
   for (const id of msg.gone || []) live.clawds.delete(id);
-  for (const key of ["scaffold", "sites", "flags", "status", "camera"]) {
+  for (const key of ["scaffold", "edits", "sites", "flags", "status", "camera"]) {
     if (key in msg) live[key] = msg[key];
   }
   return live;
@@ -128,6 +128,11 @@ export function labelOpacity(distance, fade) {
 
 // How far a building that was just edited is pushed toward the flash colour, elapsed seconds
 // after the edit: `flashes` blinks that start at full and die away by pulse.time.
+// Buildings changed again while already under scaffolding: they get the small pulse.
+export function repeatEdits(before, after, scaffolded) {
+  return Object.keys(after || {}).filter((p) => scaffolded.has(p) && after[p] > ((before || {})[p] || 0));
+}
+
 export function pulseAmount(elapsed, pulse) {
   const u = elapsed / pulse.time;
   if (u < 0 || u >= 1) return 0;

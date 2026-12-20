@@ -209,6 +209,20 @@ test("uncrowded keeps the most important label where two overlap", () => {
   assert.deepEqual([...L.uncrowded(boxes, 0)].sort(), ["clawd", "clear", "touching"]);
 });
 
+test("walkPosition walks at the record's own step_time when it has one", () => {
+  const rec = { ...walker, step_time: 0.05 };
+  assert.ok(Math.abs(L.walkPosition(rec, 10.05, 0.16).x - 1.5) < 1e-9);
+  assert.ok(Math.abs(L.walkPosition(walker, 10.08, 0.16).x - 1) < 1e-9);
+});
+
+test("repeatEdits picks buildings edited again while already scaffolded", () => {
+  const scaffolded = new Set(["a.py", "b.py"]);
+  assert.deepEqual(L.repeatEdits({ "a.py": 1, "b.py": 2 }, { "a.py": 2, "b.py": 2, "c.py": 1 }, scaffolded),
+    ["a.py"]);
+  assert.deepEqual(L.repeatEdits({}, { "a.py": 1 }, scaffolded), ["a.py"]);
+  assert.deepEqual(L.repeatEdits({}, { "c.py": 1 }, scaffolded), []);
+});
+
 test("pulseAmount starts at full strength, blinks, and is over by pulse.time", () => {
   const pulse = { time: 2, flashes: 2, strength: 0.8 };
   assert.equal(L.pulseAmount(0, pulse), 0.8);
