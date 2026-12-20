@@ -310,11 +310,11 @@ function disposeTownGroup() {
 }
 
 function disposeClawd(group) {
-  const mat = group.children[0]?.material;
   for (const mesh of group.children) {
-    mesh.geometry.dispose();
+    if (mesh.geometry !== view.box) mesh.geometry.dispose();
   }
-  mat?.dispose();
+  group.children[0]?.material.dispose();
+  group.userData.beacon.material.dispose();
 }
 
 function mergeBoxes(boxes, colours) {
@@ -357,7 +357,18 @@ function clawdObject(rec) {
     return mesh;
   });
   frames[0].visible = true;
-  group.userData = { frames, role: rec.role, scarf: rec.scarf };
+  // The marker over its head: a cube on its corner, drawn over everything so a tower in the
+  // way can't hide where the Clawd is.
+  const B = C.beacon;
+  const beacon = new THREE.Mesh(view.box, new THREE.MeshBasicMaterial({ vertexColors: true,
+    color: colour(B.colour), depthTest: false, depthWrite: false }));
+  beacon.renderOrder = 10;
+  beacon.scale.setScalar(B.size);
+  beacon.rotation.set(Math.atan(Math.SQRT1_2), 0, Math.PI / 4);
+  const spin = new THREE.Group();
+  spin.add(beacon);
+  group.add(spin);
+  group.userData = { frames, beacon, spin, top: 0, role: rec.role, scarf: rec.scarf };
   return group;
 }
 
@@ -528,8 +539,8 @@ function placeLabels(camera, controls) {
   if (view.live) {
     for (const [id, rec] of view.live.clawds) {
       const obj = view.clawds.get(id);
-      if (obj) want(`c:${id}`, "label", rec.label,
-        [obj.position.x, obj.position.y + LOOK.LABEL.lift, obj.position.z]);
+      if (obj) want(`c:${id}`, "label clawd", rec.label,
+        [obj.position.x, obj.position.y + obj.userData.top, obj.position.z]);
     }
   }
   if (view.doc?.hall) {
@@ -775,11 +786,18 @@ function serverNow() {
   return performance.now() / 1000 - view.offset;
 }
 
-function placeClawds(now) {
+function placeClawds(now, camera) {
   if (!view.live) return;
+  const C = LOOK.CLAWD, B = C.beacon;
   for (const [id, rec] of view.live.clawds) {
     const obj = view.clawds.get(id);
     if (!obj) continue;
+    // From far away a Clawd grows, so it never looks smaller than it does C.near tiles off.
+    const grow = THREE.MathUtils.clamp(camera.position.distanceTo(obj.position) / C.near, 1, C.max_grow);
+    obj.scale.setScalar(C.voxel * grow);
+    obj.userData.spin.position.y = B.height + B.bob * Math.sin(now * B.speed);
+    obj.userData.spin.rotation.y = now * B.spin;
+    obj.userData.top = (B.height + B.size) * C.voxel * grow;
     const at = L.walkPosition(rec, now, view.doc.step_time);
     const lift = L.poseLift(rec, now, LOOK.POSES, LOOK.PX_PER_UNIT);
     const step = at.moving ? 1 + (Math.floor((now - rec.at) / view.doc.step_time) % 2) : 0;
@@ -1094,7 +1112,7 @@ function run(renderer, camera, controls) {
     burn(view.fire, now / 1000);
     const nowSec = serverNow();
     applyDrops(nowSec);
-    placeClawds(nowSec);
+    placeClawds(nowSec, camera);
     if (view.live) {
       const prev = view.mode;
       view.mode = L.settle(view.mode, view.live);

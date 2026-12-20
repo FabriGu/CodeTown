@@ -82,7 +82,7 @@ export const SCARVES = [[165, 91, 91], [140, 113, 35], [165, 165, 74], [85, 89, 
   [103, 165, 41], [27, 89, 22], [49, 140, 49], [91, 165, 103]];
 // A Clawd is boxes in voxels: [x, y, z, width, height, depth, part], feet at y = 0, facing +z.
 export const CLAWD = {
-  voxel: 0.08,
+  voxel: 0.11,
   colours: { body: [217, 119, 87], dark: [178, 92, 64], eyes: [28, 24, 22],
     reviewer: [150, 150, 156], glasses: [30, 26, 24], hat: [60, 60, 70] },
   body: [[0, 5, 0, 7, 2, 4, "body"], [0, 3.5, 0, 9, 1, 4, "body"], [0, 2.5, 0, 7, 1, 4, "dark"],
@@ -98,6 +98,10 @@ export const CLAWD = {
   hat: [[0, 6.5, 0, 5, 1, 3.6, "hat"], [0, 7.5, 0, 3.4, 1, 2.6, "hat"], [0, 8.4, 0, 2, 0.8, 1.6, "hat"],
     [0, 9.1, 0, 0.8, 0.6, 0.8, "hat"]],
   bob_px: 1,
+  // Seen from more than near tiles away a Clawd is drawn bigger, up to max_grow times, so it
+  // stays findable in a wide shot. The beacon floats over its head; sizes are in voxels.
+  near: 20, max_grow: 6,
+  beacon: { colour: [255, 92, 40], size: 2.6, height: 12.5, bob: 0.9, speed: 4, spin: 2 },
 };
 export const POSES = { hammer: { time: 0.5, bounces: 3, height_px: 3 },
   hop: { heights_px: [15, 8, 4], time: 0.15 }, peer: { lean_deg: 18 } };

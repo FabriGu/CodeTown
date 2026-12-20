@@ -23,6 +23,8 @@ canvas { display: block; }
   padding: 1px 5px; border-radius: 3px; font-size: 12px; background: rgba(14, 18, 32, 0.78);
   color: rgb(236, 236, 236); }
 #labels .label.place { color: rgb(200, 200, 210); background: rgba(14, 18, 32, 0.6); }
+#labels .label.clawd { font-size: 13px; font-weight: bold; color: rgb(255, 255, 255);
+  background: rgba(196, 84, 44, 0.95); margin-top: -4px; }
 #labels .label.district { padding: 2px 8px 2px 6px; font-size: 13px; font-weight: bold;
   color: rgb(255, 255, 255); background: rgba(14, 18, 32, 0.8); border-left: 5px solid; }
 #labels .label.building { font-size: 11px; color: rgb(226, 226, 232); background: rgba(14, 18, 32, 0.55); }
