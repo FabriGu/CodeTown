@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { underside, depth, spills, banks, falls, skyColour, clouds, rocks, bridgeBoxes } from "./island.js";
+import { underside, depth, spills, banks, falls, skyColour, clouds, rocks, bridgeBoxes, props, districtOf, tileColour } from "./island.js";
 import * as LOOK from "./look.js";
 
 const legend = { w: "water", g: "grass" };
@@ -54,4 +54,21 @@ test("each bridge tile gets a deck and two rails", () => {
   const boxes = bridgeBoxes([[3, 4]], LOOK.BRIDGE);
   assert.ok(boxes.length >= 3);
   assert.ok(boxes.every(([x, , z]) => Math.abs(x - 3.5) <= 0.6 && Math.abs(z - 4.5) <= 0.6));
+});
+
+test("streets get kerbs and lamps beside grass, never in the road", () => {
+  const doc = { legend: { s: "street", g: "grass" }, tiles: ["ggg", "sss", "ggg"], size: [3, 3],
+    districts: [], hall: null };
+  const P = { ...LOOK.STREETS, lamp_chance: 1, prop_chance: 0 };
+  const boxes = props(doc, P);
+  assert.ok(boxes.length >= 6);
+  for (const [, , z] of boxes) assert.ok(Math.abs(z - 1.5) > 0.3, "on the edge of the road");
+});
+
+test("a district's grass takes its tint and the plaza is stone", () => {
+  const doc = { legend: {}, tiles: [], districts: [{ box: [0, 0, 2, 2] }, { box: [2, 0, 2, 2] }], hall: [5, 5] };
+  const P = { ...LOOK.STREETS, tints: [[0, 0, 0], [10, 0, 0]] }, of = districtOf(doc);
+  assert.deepEqual(tileColour(doc, 3, 1, "grass", [100, 100, 100], P, of), [110, 100, 100]);
+  assert.deepEqual(tileColour(doc, 0, 0, "grass", [100, 100, 100], P, of), [100, 100, 100]);
+  assert.ok(P.plaza.includes(tileColour(doc, 5, 6, "street", [1, 1, 1], P, of)));
 });

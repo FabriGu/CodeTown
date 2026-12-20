@@ -164,3 +164,16 @@ export const ROCKS = {
 };
 export const BRIDGE = { wood: [156, 112, 70], rail_colour: [112, 78, 48], deck: 0.12,
   inset: 0.5, rail: 0.07, rail_height: 0.26 };
+// A real town: paving, plaza, kerbs, lamps, fences and small props. Decoration only.
+// tints are added to grass per district, so folders read as neighbourhoods.
+export const STREETS = {
+  cobble: 0.92, plaza_radius: 2, plaza: [[206, 196, 176], [190, 180, 162]],
+  tints: [[0, 0, 0], [14, 8, -10], [-12, 6, 8], [10, -6, 4], [-6, 12, -8], [16, 14, -4]],
+  kerb: 0.05, kerb_colour: [204, 202, 196],
+  lamp_chance: 0.09, lamp_height: 0.75, lamp_pole: 0.05, lamp_head: 0.11,
+  lamp_post: [52, 54, 62], lamp_light: [255, 226, 140],
+  prop_chance: 0.12,
+  things: [[0.42, 0.12, 0.14, [140, 96, 58]], [0.2, 0.2, 0.2, [168, 128, 76]],
+    [0.16, 0.24, 0.16, [120, 74, 44]], [0.3, 0.16, 0.22, [110, 120, 96]]],
+  fence: { height: 0.22, rail: 0.04, post: 0.06, colour: [236, 228, 210] },
+};

@@ -168,3 +168,87 @@ export function bridgeBoxes(list, B) {
   }
   return out;
 }
+
+// What a tile is, by grid position; undefined off the map.
+const kindAt = (doc) => (x, z) => doc.legend[doc.tiles[z]?.[x]];
+const WALK = new Set(["street", "avenue", "quay"]);
+const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+// Which district box each tile is in, so its grass can take the district's tint.
+export function districtOf(doc) {
+  const of = new Map();
+  doc.districts.forEach((d, i) => {
+    if (!d.box) return;
+    const [bx, bz, w, h] = d.box;
+    for (let x = bx; x < bx + w; x++) for (let z = bz; z < bz + h; z++) of.set(`${x},${z}`, i);
+  });
+  return of;
+}
+
+// The ground colour a tile is drawn in: paving on streets, a stone plaza round Town Hall, a
+// tint per district on grass. base is the look's ground colour for the tile's kind.
+export function tileColour(doc, x, z, kind, base, P, of) {
+  if (doc.hall && Math.max(Math.abs(x - doc.hall[0]), Math.abs(z - doc.hall[1])) <= P.plaza_radius
+    && WALK.has(kind)) {
+    return (x + z) % 2 ? P.plaza[0] : P.plaza[1];
+  }
+  if (kind === "street" || kind === "avenue") {
+    const k = (x + z) % 2 ? 1 : P.cobble;
+    return base.map((v) => Math.round(v * k));
+  }
+  if (kind === "grass" && of.has(`${x},${z}`)) {
+    const t = P.tints[of.get(`${x},${z}`) % P.tints.length];
+    return base.map((v, i) => Math.max(0, Math.min(255, v + t[i])));
+  }
+  return base;
+}
+
+// Kerbs, lamp posts, fences round each district, and benches, crates and barrels.
+export function props(doc, P) {
+  const out = [], kind = kindAt(doc), of = districtOf(doc);
+  const [w, d] = doc.size;
+  for (let z = 0; z < d; z++) {
+    for (let x = 0; x < w; x++) {
+      const k = kind(x, z);
+      if (k === "street" || k === "avenue") {
+        for (const [dx, dz] of N4) {
+          const n = kind(x + dx, z + dz);
+          if (n === undefined || WALK.has(n) || n === "water") continue;
+          out.push([x + 0.5 + dx * 0.46, P.kerb / 2, z + 0.5 + dz * 0.46, dx ? 0.08 : 1, P.kerb,
+            dz ? 0.08 : 1, P.kerb_colour]);
+          if (rand(x, z, 31 + dx * 3 + dz) < P.lamp_chance) {
+            const lx = x + 0.5 + dx * 0.38, lz = z + 0.5 + dz * 0.38;
+            out.push([lx, P.lamp_height / 2, lz, P.lamp_pole, P.lamp_height, P.lamp_pole, P.lamp_post]);
+            out.push([lx, P.lamp_height + P.lamp_head / 2, lz, P.lamp_head, P.lamp_head, P.lamp_head, P.lamp_light]);
+          }
+        }
+      } else if (k === "grass" && !doc.treeSet?.has(`${x},${z}`)) {
+        const byStreet = N4.some(([dx, dz]) => kind(x + dx, z + dz) === "street");
+        const r = rand(x, z, 41);
+        if (byStreet && r < P.prop_chance) {
+          const [sx, sy, sz, c] = P.things[Math.floor(rand(x, z, 42) * P.things.length)];
+          out.push([x + 0.5, sy / 2, z + 0.5, sx, sy, sz, c]);
+        }
+      }
+    }
+  }
+  // A low fence along every district's edge, where the edge is open grass.
+  doc.districts.forEach((dist) => {
+    if (!dist.box) return;
+    const [bx, bz, bw, bh] = dist.box, F = P.fence;
+    const run = (x0, z0, dx, dz, n, ox, oz) => {
+      for (let i = 0; i < n; i++) {
+        const x = x0 + dx * i, z = z0 + dz * i;
+        if (kind(x, z) !== "grass") continue;
+        const cx = x + 0.5 + ox * 0.45, cz = z + 0.5 + oz * 0.45;
+        out.push([cx, F.height * 0.7, cz, dx ? 1 : F.rail, F.rail, dz ? 1 : F.rail, F.colour]);
+        out.push([cx - dx * 0.5, F.height / 2, cz - dz * 0.5, F.post, F.height, F.post, F.colour]);
+      }
+    };
+    run(bx, bz, 1, 0, bw, 0, -1);
+    run(bx, bz + bh - 1, 1, 0, bw, 0, 1);
+    run(bx, bz, 0, 1, bh, -1, 0);
+    run(bx + bw - 1, bz, 0, 1, bh, 1, 0);
+  });
+  return out;
+}

@@ -4,7 +4,7 @@
 - [x] 1. Sky and island underside (`progress/11-island/`)
 - [x] 2. Waterfalls, lake, docks (landed with step 1, same shot)
 - [x] 3. River and bridges (Python + test) (`progress/13-river/`)
-- [ ] 4. Streets, plaza, props, neighbourhoods
+- [x] 4. Streets, plaza, props, neighbourhoods (`progress/14-streets/`)
 - [ ] 5. Age signal (Python + test) and crumbling look
 - [ ] 6. Broken signal (Python + test) and pixel fire
 - [ ] 7. Recent-only scaffolding (Python + test) and real scaffolding
