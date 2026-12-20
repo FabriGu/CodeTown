@@ -96,7 +96,7 @@ of PATH.
    figure too? It is a real feature in `watch.py`, not polish, so I left it.
 2. **Taste calls to confirm or revert**, each one value: `HOME_AFTER = 8.0` in `crowd.py` (it was
    "never"), `DITHER.levels: 32` in `web/look.js` (was 12), `CLAWD.voxel: 0.11` (was 0.08).
-3. **Push.** Nothing is pushed. `progress/` adds about 15 MB of images and video to the repo.
+3. **Push.** Nothing is pushed. `progress/` adds about 19 MB of images and video to the repo.
 
 ## ~/codeTown (the older copy)
 
