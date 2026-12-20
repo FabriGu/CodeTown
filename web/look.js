@@ -105,7 +105,8 @@ export const CLAWD = {
   near: 24, max_grow: 4,
   beacon: { colour: [255, 92, 40], size: 2.6, height: 12.5, bob: 0.9, speed: 4, spin: 2 },
 };
-export const POSES = { hammer: { time: 0.5, bounces: 3, height_px: 3 },
+// hammer.time is the longest a hammering lasts (crowd.WORK_TIME); a commit's is cut short.
+export const POSES = { hammer: { time: 1.5, bounces: 6, height_px: 4 },
   hop: { heights_px: [15, 8, 4], time: 0.15 }, peer: { lean_deg: 18 } };
 // Scaffolding is the team's scarf colour made brighter, so it stands out from the walls.
 export const SCAFFOLD = { pole: 0.14, rail: 0.1, rail_every_px: 6, gap: 0.08, over_px: 3, brighten: 1.3 };
@@ -114,5 +115,18 @@ export const PULSE = { colour: [255, 244, 200], time: 1.6, flashes: 3, strength:
 export const SITE = { colour: [232, 128, 48], width: 0.7, height_px: 0.5, frame: 0.05, frame_px: 1.5 };
 export const FLAG = { pole: [220, 220, 228], pole_height: 1.1, pole_width: 0.04,
   cloth_width: 0.36, cloth_height: 0.22 };
-export const LECTERN = { colour: [120, 90, 60], width: 0.42, height: 0.55, top: 0.12 };
+// Town Hall is an open pavilion over the hall tile, so Clawds can stand in it and streets can
+// run through it: boxes are [x, y, z, width, height, depth, part] in tiles from the middle of
+// the tile at ground level. Its flag is the beacon's orange. height is the top of the flagpole.
+export const HALL = {
+  colours: { stone: [232, 226, 212], roof: [150, 92, 76], pole: [220, 220, 228], flag: [255, 92, 40] },
+  boxes: [
+    [-0.62, 0.95, -0.62, 0.2, 1.9, 0.2, "stone"], [0.62, 0.95, -0.62, 0.2, 1.9, 0.2, "stone"],
+    [-0.62, 0.95, 0.62, 0.2, 1.9, 0.2, "stone"], [0.62, 0.95, 0.62, 0.2, 1.9, 0.2, "stone"],
+    [0, 2.0, 0, 1.64, 0.2, 1.64, "stone"], [0, 2.22, 0, 1.3, 0.24, 1.3, "roof"],
+    [0, 2.45, 0, 0.8, 0.22, 0.8, "roof"], [0, 3.2, 0, 0.07, 1.3, 0.07, "pole"],
+    [0.3, 3.62, 0, 0.54, 0.36, 0.05, "flag"],
+  ],
+  height: 3.85,
+};
 export const DROP = { height_px: 48, time: 0.42 };

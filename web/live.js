@@ -106,6 +106,12 @@ export function followShot(at, rec, camera) {
     distance: camera.follow_distance + apart * camera.follow_spread };
 }
 
+// A Clawd standing at Town Hall has nothing to show; the camera goes back to the whole town.
+export function restingAtHall(rec, hall, reach = 2) {
+  return rec.pose !== "walk" && !!hall
+    && Math.max(Math.abs(rec.tile[0] - hall[0]), Math.abs(rec.tile[1] - hall[1])) <= reach;
+}
+
 export function legend(live, mode) {
   const parts = ["0 auto", ...[...live.clawds.values()].filter((r) => r.follow != null)
     .sort((a, b) => a.follow - b.follow).map((r) => `${r.follow} ${r.team || "?"}`)];

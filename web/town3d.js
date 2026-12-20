@@ -10,7 +10,7 @@ import { transit, stations } from "./transit.js";
 const NEEDED = ["PX_PER_UNIT", "BACKGROUND", "FACES", "GROUND", "TILE_THICKNESS", "WATER_DROP",
   "TREE", "WALLS", "ALTERNATE_SHADE", "AMBER", "ROOFS", "ROOF_PX", "FOCUS_ROOF", "GLASS",
   "WINDOW", "WEED", "FIRE", "WAREHOUSE", "ROADS", "ROAD_LIFT", "LINES", "TRANSIT", "DITHER",
-  "CAMERA", "LABEL", "SCARVES", "CLAWD", "POSES", "SCAFFOLD", "SITE", "FLAG", "LECTERN", "DROP", "PULSE"];
+  "CAMERA", "LABEL", "SCARVES", "CLAWD", "POSES", "SCAFFOLD", "SITE", "FLAG", "HALL", "DROP", "PULSE"];
 const proj = new THREE.Vector3(), goal = new THREE.Vector3(), offset = new THREE.Vector3(),
   delta = new THREE.Vector3(), world = new THREE.Vector3();
 const dropM = new THREE.Matrix4(), dropP = new THREE.Vector3(), dropS = new THREE.Vector3(),
@@ -372,12 +372,12 @@ function clawdObject(rec) {
   return group;
 }
 
-function lectern(hall) {
-  const Lc = LOOK.LECTERN, boxes = new Boxes(), c = colour(Lc.colour);
+function townHall(hall) {
+  const H = LOOK.HALL, boxes = new Boxes();
   const cx = hall[0] + 0.5, cz = hall[1] + 0.5;
-  boxes.add(cx, Lc.height / 2, cz, Lc.width, Lc.height, Lc.width, c);
-  boxes.add(cx, Lc.height + Lc.top / 4, cz + Lc.width * 0.15, Lc.width * 0.9, Lc.top,
-    Lc.width * 0.7, c);
+  for (const [x, y, z, w, h, d, part] of H.boxes) {
+    boxes.add(cx + x, y, cz + z, w, h, d, colour(H.colours[part]));
+  }
   return boxes;
 }
 
@@ -545,7 +545,7 @@ function placeLabels(camera, controls) {
   }
   if (view.doc?.hall) {
     const [hx, hz] = view.doc.hall;
-    want("hall", "label place", "Town Hall", [hx + 0.5, LOOK.LABEL.lift, hz + 0.5]);
+    want("hall", "label hall", "Town Hall", [hx + 0.5, LOOK.HALL.height, hz + 0.5]);
   }
   if (view.live?.scaffold && view.centres) {
     for (const path of L.nearestScaffold(view.live.scaffold, view.centres,
@@ -580,7 +580,8 @@ function placeLabels(camera, controls) {
 function followCamera(camera, controls, dt) {
   if (view.mode.kind === "paused") return;
   const rec = L.cameraClawd(view.mode, view.live);
-  const obj = rec && view.clawds.get(rec.id);
+  const obj = rec && !(view.mode.kind === "auto" && L.restingAtHall(rec, view.doc.hall))
+    && view.clawds.get(rec.id);
   const shot = obj ? L.followShot([obj.position.x, obj.position.z], rec, LOOK.CAMERA) : view.home;
   const k = 1 - Math.exp(-LOOK.CAMERA.follow_ease * dt);
   goal.set(shot.x, 0, shot.z);
@@ -888,7 +889,7 @@ function fillTownGroup(doc) {
   view.fire = fireMesh(town.fires, view.box);
   view.warehouses = warehouses(doc).mesh(view.box);
   view.townGroup.add(view.walls, view.windows, view.fire, view.warehouses);
-  view.townGroup.add(lectern(doc.hall).mesh(view.box));
+  view.townGroup.add(townHall(doc.hall).mesh(view.box));
   setRoads(doc.roads);
 }
 
@@ -919,7 +920,7 @@ function townBounds(doc) {
   };
   for (const b of doc.buildings) grow(b.lot, px(b.tiers[b.tiers.length - 1].z1 + LOOK.ROOF_PX));
   for (const w of doc.warehouses) grow(w.lot, px(LOOK.WAREHOUSE.height_px));
-  if (doc.hall) grow([doc.hall[0], doc.hall[1], 1], LOOK.LECTERN.height);
+  if (doc.hall) grow([doc.hall[0], doc.hall[1], 1], LOOK.HALL.height);
   if (box.isEmpty()) grow([0, 0, Math.max(...doc.size)], 0);
   return box;
 }

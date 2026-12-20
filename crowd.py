@@ -16,6 +16,9 @@ IDLE_AFTER = 20.0
 HAMMER_TIME = 0.5
 PEER_TIME = 3.0
 TOUR_STAY = 4.0
+WORK_TIME = 1.5      # hammering at a building it came to change
+HOME_AFTER = 12.0    # quiet seconds at that building before it walks back to Town Hall
+MAX_QUEUE = 3        # changed files waiting for a visit; older ones are scaffolded but skipped
 HOP_HEIGHTS = (15, 8, 4)
 HOP_TIME = 0.15
 MIN_STAY = 4.0
@@ -106,9 +109,13 @@ class CrowdClawd:
     goal_module: str | None = None
     goal_kind: str | None = None
     reserved_tile: tuple[int, int] | None = None
+    queue: tuple[tuple[str, str], ...] = ()
+    work_until: float = 0.0
+    sent_at: float = -1.0
 
 
 STANDING_GOALS = frozenset({"module", "nearest", "tour", "read", "hall"})
+WORK_GOALS = frozenset({"module", "site", "nearest"})
 
 
 class Crowd:
@@ -131,6 +138,7 @@ class Crowd:
         self._site_path_wts: dict[str, str] = {}
         self._provisional_wts: dict[str, str] = {}
         self._reviewer_tours: dict[str, tuple[str, ...]] = {}
+        self._state = watch.WatchState()
         self._now = 0.0
 
     def clawds(self):
@@ -244,19 +252,52 @@ class Crowd:
         c.path = self._route(start, goal)
         c.path_i = 0
         c.at_hall = reason == "hall"
+        c.goal_module = module
+        c.goal_kind = reason
+        c.sent_at = now
         if len(c.path) <= 1 and c.tile == goal:
             c.walk_t = 1.0
-            c.pose = "idle"
+            self._arrive(c, now)
         else:
             c.walk_t = 0.0
             c.pose = "walk"
         c.last_event = now
         c.idle_phase = 0.0
-        c.goal_module = module
-        c.goal_kind = reason
         if reason in STANDING_GOALS:
             self._reserve_standing(c, goal)
         self.target_log.append((c.agent_id, goal, reason))
+
+    def _arrive(self, c: CrowdClawd, now: float):
+        """At the end of a walk: hammer for a moment at a building it came to change."""
+        c.pose = "idle"
+        if c.goal_kind in WORK_GOALS:
+            c.pose = "hammer"
+            c.hammer_until = c.work_until = now + WORK_TIME
+
+    def _mid_visit(self, c: CrowdClawd, now: float) -> bool:
+        """On its way to a changed building, or still hammering there, since an earlier poll."""
+        return (c.goal_kind in WORK_GOALS and c.sent_at < now
+                and (c.pose == "walk" or now < c.work_until))
+
+    def _mark(self, agent: Agent, kind: str, path: str, state: watch.WatchState):
+        """Scaffold the building or stake the site as soon as the change is seen."""
+        if kind == "create":
+            self._site_paths.add(path)
+            if agent.worktree:
+                self._site_path_wts[path] = agent.worktree
+            return
+        _, mod, goal = self._goal_tile(path, state)
+        if goal == "module":
+            self._provisional[mod] = agent.team or ""
+            if agent.worktree:
+                self._provisional_wts[mod] = agent.worktree
+
+    def _visit(self, c: CrowdClawd, kind: str, path: str, state: watch.WatchState, now: float):
+        tile, mod, goal = self._goal_tile(path, state)
+        if kind == "create":
+            self._send(c, tile, "site", now, module=path)
+        else:
+            self._send(c, tile, goal, now, module=mod if goal in WORK_GOALS else None)
 
     def _tour_tile(self, mod: str) -> tuple[int, int]:
         if mod not in self.tmap.buildings:
@@ -325,6 +366,7 @@ class Crowd:
     def apply(self, events: list[Event], state: watch.WatchState,
               team_colours: dict[str, int], now: float):
         self._now = now
+        self._state = state
         self._reviewer_tours = {aid: tuple(mods) for aid, mods in state.reviewer_tours.items()}
         for ev in sorted(events, key=lambda e: e.seen):
             if ev.agent is None:
@@ -358,20 +400,14 @@ class Crowd:
                 if c.follow is None and ev.agent.role != "orchestrator":
                     c.follow = self._slot_for(ev.agent.id, ev.agent.role)
                 self._send(c, self._hall_tile(), "hall", now)
-            elif ev.kind in ("edit", "delete"):
-                if ev.path:
-                    tile, mod, kind = self._goal_tile(ev.path, state)
-                    if kind == "module":
-                        self._provisional[mod] = ev.agent.team or ""
-                        if ev.agent.worktree:
-                            self._provisional_wts[mod] = ev.agent.worktree
-                    self._send(c, tile, kind, now, module=mod if kind in ("module", "site", "nearest") else None)
-            elif ev.kind == "create" and ev.path:
-                self._site_paths.add(ev.path)
-                if ev.agent.worktree:
-                    self._site_path_wts[ev.path] = ev.agent.worktree
-                tile, mod, kind = self._goal_tile(ev.path, state)
-                self._send(c, tile, "site", now, module=ev.path)
+            elif ev.kind in ("edit", "delete", "create") and ev.path:
+                # Changes seen in one poll send it to the newest. One seen while it is busy
+                # with an earlier change waits, so every walk it starts is one it finishes.
+                self._mark(ev.agent, ev.kind, ev.path, state)
+                if not self._mid_visit(c, now):
+                    self._visit(c, ev.kind, ev.path, state, now)
+                elif (ev.kind, ev.path) not in c.queue:
+                    c.queue = (c.queue + ((ev.kind, ev.path),))[-MAX_QUEUE:]
             elif ev.kind == "commit":
                 c.pose = "hammer"
                 c.hammer_until = now + HAMMER_TIME
@@ -379,8 +415,10 @@ class Crowd:
                 wt = ev.agent.worktree or ""
                 fb = state.flags.get(wt)
                 c.flag_building = fb
+                c.queue = ()
                 self._send(c, self._hall_tile(), "hall", now)
             elif ev.kind == "merge":
+                c.queue = ()
                 self._release_standing(c)
                 c.goal_module = None
                 c.goal_kind = None
@@ -445,6 +483,7 @@ class Crowd:
             elif astate.latest_path:
                 tile, mod, kind = self._goal_tile(astate.latest_path, state)
                 c.tile = tile
+                c.work_until = self._now
                 if kind in STANDING_GOALS:
                     c.goal_module = mod
                     c.goal_kind = kind
@@ -462,8 +501,8 @@ class Crowd:
             c.walk_t -= 1.0
             c.walk_frame = 1 + (c.walk_frame % 2)
         if c.path_i + 1 >= len(c.path) and c.walk_t >= 1.0:
-            c.pose = "idle"
             c.walk_t = 1.0
+            self._arrive(c, now)
             if c.goal_kind == "tour":
                 c.tour_until = now + TOUR_STAY
         return True
@@ -507,6 +546,14 @@ class Crowd:
                     mod = c.tour[c.tour_i]
                     self._send(c, self._tour_tile(mod), "tour", now, module=mod)
                     moving = self._advance_walk(c, dt, now) or moving
+            if c.pose == "idle" and c.goal_kind in WORK_GOALS and now >= c.work_until:
+                if c.queue:
+                    (kind, path), c.queue = c.queue[0], c.queue[1:]
+                    self._visit(c, kind, path, self._state, now)
+                    moving = True
+                elif now - c.work_until >= HOME_AFTER:
+                    self._send(c, self._hall_tile(), "hall", now)
+                    moving = True
             if c.pose == "idle" and now - c.last_event >= IDLE_AFTER:
                 c.idle_phase += dt
                 c.facing = (0, 1) if int(c.idle_phase) % 2 == 0 else (1, 0)

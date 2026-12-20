@@ -121,7 +121,8 @@ class CrowdTest(unittest.TestCase):
     def test_idle_after_20_seconds(self):
         c = self._crowd(100.0)
         self._apply(c, [Event("edit", _agent(), "app/main.py", 0.0)], now=0.0)
-        while c.clawds()[0].pose == "walk":
+        # It hammers at the building, goes home when the work goes quiet, and fidgets there.
+        while not (c.clawds()[0].at_hall and c.clawds()[0].pose == "idle"):
             c.step(0.05)
         c.step(20.0)
         cl = c.clawds()[0]
@@ -331,13 +332,54 @@ class CrowdTest(unittest.TestCase):
         c.step(game.STEP_TIME * 0.6)
         self.assertNotEqual(c.clawds()[0].tile, start)
 
-    def test_new_target_replaces_path_from_next_tile(self):
+    def test_new_target_replaces_path_mid_walk(self):
+        c = self._crowd()
+        a = _agent()
+        self._apply(c, [Event("edit", a, "app/main.py", 0.0)])
+        c.step(game.STEP_TIME * 0.5)
+        self._apply(c, [Event("finish", a, None, 1.0)], now=1.0)
+        self.assertEqual(c.clawds()[0].path[-1], self.hall)
+
+    def test_a_later_edit_waits_until_the_first_building_is_reached(self):
         c = self._crowd()
         a = _agent()
         self._apply(c, [Event("edit", a, "app/main.py", 0.0)])
         c.step(game.STEP_TIME * 0.5)
         self._apply(c, [Event("edit", a, "core/notes.py", 1.0)], now=1.0)
-        self.assertEqual(c.clawds()[0].path[-1], _stand(self.tmap, "core/notes.py"))
+        cl = c.clawds()[0]
+        self.assertEqual(cl.path[-1], _stand(self.tmap, "app/main.py"))
+        self.assertIn("core/notes.py", c.effective_scaffold(watch.WatchState()))
+        _until_idle(c)
+        self.assertEqual((cl.tile, cl.pose), (_stand(self.tmap, "app/main.py"), "hammer"))
+        while cl.pose == "hammer":
+            c.step(0.05)
+        c.step(0.05)
+        self.assertEqual(cl.path[-1], _stand(self.tmap, "core/notes.py"))
+        _until_idle(c)
+        self.assertEqual((cl.tile, cl.pose, cl.queue),
+                         (_stand(self.tmap, "core/notes.py"), "hammer", ()))
+
+    def test_only_the_newest_waiting_edits_are_visited(self):
+        c = self._crowd()
+        a = _agent()
+        self._apply(c, [Event("edit", a, "app/main.py", 0.0)])
+        paths = [f"core/file{i}.py" for i in range(crowd.MAX_QUEUE + 2)]
+        for i, path in enumerate(paths):
+            self._apply(c, [Event("edit", a, path, 1.0 + i)], now=1.0 + i)
+        self.assertEqual([p for _, p in c.clawds()[0].queue], paths[-crowd.MAX_QUEUE:])
+
+    def test_walks_home_when_the_work_goes_quiet(self):
+        c = self._crowd()
+        self._apply(c, [Event("edit", _agent(), "app/main.py", 0.0)])
+        _until_idle(c)
+        cl = c.clawds()[0]
+        c.step(crowd.WORK_TIME + crowd.HOME_AFTER - 1.0)
+        self.assertEqual((cl.pose, cl.at_hall), ("idle", False))
+        c.step(1.0)
+        self.assertEqual((cl.pose, cl.at_hall), ("walk", True))
+        _until_idle(c)
+        self.assertEqual(cl.tile, self.hall)
+        self.assertIn("app/main.py", c.effective_scaffold(watch.WatchState()))
 
     def test_standing_spots_not_shared(self):
         b = self.tmap.buildings["app/main.py"]
