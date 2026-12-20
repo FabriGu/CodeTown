@@ -24,6 +24,7 @@ TREE_CHANCE = 4
 MAX_HEIGHT = 90
 SITE_STEP = 2
 WALKABLE = {"street", "avenue", "quay"}
+RIVER_CROSSES = {"grass", "water", "street", "avenue", "quay"}
 PARK = "/park"
 PLAZA = 1
 
@@ -130,6 +131,7 @@ class TownMap:
         # ponytail: least-imported ports drop when the shore is full
         self._shore()
         self._ports(plat)
+        self.bridges = self._river()
         self._surroundings()
         self.at = {}
         for b in list(self.buildings.values()) + list(self.warehouses.values()):
@@ -222,6 +224,24 @@ class TownMap:
                                                  facing=w.facing)
             for tile in w.tiles():
                 self.ground[tile] = "dock"
+
+    def _river(self):
+        """One river from the harbor to the front edge, down the column nearest the middle that
+        crosses only grass and streets; the streets it crosses become bridges. None if no column
+        is clear, so a packed town keeps every lot."""
+        ys = range(QUAY, self.height)
+        clear = lambda x: all(self.kind(x, y) in RIVER_CROSSES for y in ys)
+        cols = sorted((x for x in range(1, self.width - 1) if clear(x)),
+                      key=lambda x: (abs(x - self.width // 2), x))
+        if not cols:
+            return []
+        x, bridges = cols[0], []
+        for y in ys:
+            if self.walkable(x, y):
+                bridges.append((x, y))
+            else:
+                self.ground[(x, y)] = "water"
+        return bridges
 
     def _avenues(self):
         left, top = MARGIN, TOWN_TOP - AVENUE

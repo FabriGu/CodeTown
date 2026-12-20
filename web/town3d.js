@@ -12,7 +12,7 @@ const NEEDED = ["PX_PER_UNIT", "BACKGROUND", "FACES", "GROUND", "TILE_THICKNESS"
   "TREE", "WALLS", "ALTERNATE_SHADE", "AMBER", "ROOFS", "ROOF_PX", "FOCUS_ROOF", "GLASS",
   "WINDOW", "WEED", "FIRE", "WAREHOUSE", "ROADS", "ROAD_LIFT", "LINES", "TRANSIT", "DITHER",
   "CAMERA", "LABEL", "SCARVES", "CLAWD", "POSES", "SCAFFOLD", "SITE", "FLAG", "HALL", "DROP", "PULSE",
-  "SKY", "ISLAND", "FALLS", "CLOUDS", "ROCKS"];
+  "SKY", "ISLAND", "FALLS", "CLOUDS", "ROCKS", "BRIDGE"];
 const proj = new THREE.Vector3(), goal = new THREE.Vector3(), offset = new THREE.Vector3(),
   delta = new THREE.Vector3(), world = new THREE.Vector3();
 const dropM = new THREE.Matrix4(), dropP = new THREE.Vector3(), dropS = new THREE.Vector3(),
@@ -124,9 +124,11 @@ function ground(doc) {
   const boxes = new Boxes();
   const t = LOOK.TILE_THICKNESS;
   const bank = new Set(I.banks(doc.tiles, doc.legend, LOOK.FALLS).map(([x, z]) => `${x},${z}`));
+  const bridge = new Set((doc.bridges || []).map(([x, z]) => `${x},${z}`));
   doc.tiles.forEach((row, z) => {
     for (let x = 0; x < row.length; x++) {
-      const kind = doc.legend[row[x]], isBank = bank.has(`${x},${z}`);
+      const isBank = bank.has(`${x},${z}`);
+      const kind = bridge.has(`${x},${z}`) ? "water" : doc.legend[row[x]];
       const top = kind === "water" && !isBank ? -LOOK.WATER_DROP : 0;
       const k = 1 - 0.03 * ((x * 7 + z * 13) % 3);
       boxes.add(x + 0.5, top - t / 2, z + 0.5, 1, t, 1,
@@ -206,6 +208,8 @@ function islandParts(doc) {
   const spills = I.spills(doc.tiles, doc.legend, LOOK.FALLS);
   view.townGroup.add(addAll(new Boxes(), I.underside(doc.size, LOOK.ISLAND)).mesh(view.box));
   view.townGroup.add(addAll(new Boxes(), I.falls(spills, fall, LOOK.FALLS)).mesh(view.box));
+  view.townGroup.add(addAll(new Boxes(),
+    I.bridgeBoxes(doc.bridges || [], LOOK.BRIDGE)).mesh(view.box));
   view.flow = flowMesh(spills, fall);
   view.townGroup.add(view.flow);
   const [w, d] = doc.size;

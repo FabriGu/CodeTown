@@ -2,6 +2,7 @@ import unittest
 
 import cake
 import problems
+import townmap
 from layers import Rows
 from model import Model, Module
 from plat import Plat
@@ -54,6 +55,19 @@ class ShowcaseTest(unittest.TestCase):
     def test_the_showcase_has_every_problem(self):
         _, _, found, _ = build()
         self.assertEqual({p.kind for p in found}, set(problems.KINDS))
+
+
+class RiverTest(unittest.TestCase):
+    def test_a_river_runs_from_the_harbor_to_the_front_under_bridges(self):
+        _, _, _, tmap = build()
+        self.assertTrue(tmap.bridges, "the showcase has a clear column")
+        x = tmap.bridges[0][0]
+        column = [tmap.kind(x, y) for y in range(townmap.QUAY, tmap.height)]
+        self.assertEqual(set(column), {"water"} | {tmap.kind(*b) for b in tmap.bridges})
+        self.assertTrue(all(tmap.walkable(*b) for b in tmap.bridges), "streets still cross")
+        self.assertFalse(any((x, y) in tmap.trees for y in range(tmap.height)))
+        self.assertFalse(any(b.x <= x < b.x + b.size for b in tmap.buildings.values()
+                             if townmap.QUAY <= b.y), "no lot is flooded")
 
 
 class TownMapTest(unittest.TestCase):

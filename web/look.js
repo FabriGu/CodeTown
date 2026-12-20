@@ -162,3 +162,5 @@ export const ROCKS = {
   count: 7, size: 2.4, near: 0.62, far: 0.95, low: -14, high: 4, grass: [92, 162, 74],
   bob: 0.35, speed: 0.4,
 };
+export const BRIDGE = { wood: [156, 112, 70], rail_colour: [112, 78, 48], deck: 0.12,
+  inset: 0.5, rail: 0.07, rail_height: 0.26 };

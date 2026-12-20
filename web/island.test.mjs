@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { underside, depth, spills, banks, falls, skyColour, clouds, rocks } from "./island.js";
+import { underside, depth, spills, banks, falls, skyColour, clouds, rocks, bridgeBoxes } from "./island.js";
 import * as LOOK from "./look.js";
 
 const legend = { w: "water", g: "grass" };
@@ -48,4 +48,10 @@ test("clouds and rocks stay off the land", () => {
   for (const [x, , z] of [...clouds([20, 20], LOOK.CLOUDS), ...rocks([20, 20], LOOK.ROCKS, LOOK.ISLAND)]) {
     assert.ok(Math.hypot(x - 10, z - 10) > 8, `${x},${z}`);
   }
+});
+
+test("each bridge tile gets a deck and two rails", () => {
+  const boxes = bridgeBoxes([[3, 4]], LOOK.BRIDGE);
+  assert.ok(boxes.length >= 3);
+  assert.ok(boxes.every(([x, , z]) => Math.abs(x - 3.5) <= 0.6 && Math.abs(z - 4.5) <= 0.6));
 });

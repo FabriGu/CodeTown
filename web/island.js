@@ -150,3 +150,21 @@ export function skyColour(stops, t) {
   }
   return stops[stops.length - 1][1];
 }
+
+// Planks and rails for each bridge tile [x, z]; the river runs along z, so the street along x.
+export function bridgeBoxes(list, B) {
+  const out = [];
+  for (const [x, z] of list) {
+    const alongX = true, cx = x + 0.5, cz = z + 0.5;
+    out.push([cx, B.deck / 2, cz, 1.2, B.deck, 1.2, B.wood]);
+    for (const side of [-1, 1]) {
+      const rx = alongX ? cx : cx + side * B.inset, rz = alongX ? cz + side * B.inset : cz;
+      out.push([rx, B.deck + B.rail_height, rz, alongX ? 1.2 : B.rail, B.rail, alongX ? B.rail : 1.2, B.rail_colour]);
+      for (const k of [-0.5, 0, 0.5]) {
+        out.push([rx + (alongX ? k : 0), B.deck + B.rail_height / 2, rz + (alongX ? 0 : k),
+          B.rail, B.rail_height, B.rail, B.rail_colour]);
+      }
+    }
+  }
+  return out;
+}

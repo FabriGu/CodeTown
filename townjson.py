@@ -78,6 +78,7 @@ def town(tmap, roads, describe, *, repo, version=1, live=False, model=None):
         "tiles": ["".join(LETTERS[tmap.kind(x, y)] for x in range(tmap.width))
                   for y in range(tmap.height)],
         "trees": [list(t) for t in sorted(tmap.trees)],
+        "bridges": [list(t) for t in tmap.bridges],
         "districts": [{"name": name,
                        "box": list(tmap.boxes[name]) if name in tmap.boxes else None,
                        "roof": i}
