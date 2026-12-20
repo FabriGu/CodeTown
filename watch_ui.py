@@ -84,19 +84,25 @@ def _team_line(agents):
     return ", ".join(parts)
 
 
+def _quiet(repo_name, worktree_count):
+    trees = "1 worktree" if worktree_count == 1 else f"{worktree_count} worktrees"
+    return f"{repo_name}: no agents working. Watching main and {trees}."
+
+
 def line1(repo_name, state, main_tip, worktree_count, *, resurvey_error=None, mid_merge=False):
     if resurvey_error:
         return f"couldn't re-survey main: {resurvey_error}"
     if mid_merge or state.main_mid_merge:
         return "main is mid-merge"
     if not state.agents:
-        return f"{repo_name}: no agents working. Watching main and {worktree_count} worktrees."
+        return _quiet(repo_name, worktree_count)
     active = [a for a in state.agents if a.status in ("working", "touring")]
     if not active and not any(a.agent.role == "orchestrator" for a in state.agents):
-        return f"{repo_name}: no agents working. Watching main and {worktree_count} worktrees."
+        return _quiet(repo_name, worktree_count)
     teams = _team_line(state.agents)
     tip = main_tip[:7]
-    return f"{repo_name}: {len(state.agents)} agents: {teams}. main at {tip}"
+    n = len(state.agents)
+    return f"{repo_name}: {n} agent{'' if n == 1 else 's'}: {teams}. main at {tip}"
 
 
 def line2(event: Event | None, state, repo_name, *, merge_line2=None):

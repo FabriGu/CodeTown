@@ -67,7 +67,7 @@ export const DITHER = { pixel: 1, levels: 12, strength: 1 };
 // as near as keeps everything built inside frame: [half the width, [bottom, top]] of the screen,
 // where the whole screen is -1 to 1 each way. The top stops short of the status strip.
 export const CAMERA = {
-  fov: 35, elevation_deg: 35, azimuth_deg: 45, frame: [0.92, [-0.9, 0.78]],
+  fov: 35, elevation_deg: 35, azimuth_deg: 45, frame: [0.92, [-0.86, 0.84]],
   min_distance: 3, max_distance: 3, max_polar_deg: 85,
   follow_ease: 2.5, follow_distance: 18,
 };

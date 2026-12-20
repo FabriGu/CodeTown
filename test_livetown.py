@@ -70,7 +70,7 @@ class LiveTownTest(unittest.TestCase):
                               main_tip="deadbeef")
         live.ingest(livetown.WatchSnapshot([Event("edit", A, "app/main.py", 1.0)], st))
         line1, line2 = live.lines()
-        self.assertEqual(line1, "showcase: 1 agents: world. main at deadbee")
+        self.assertEqual(line1, "showcase: 1 agent: world. main at deadbee")
         self.assertEqual(line2, "world task 1 edited app/main.py")
 
     def test_a_landed_resurvey_bumps_the_version_and_writes_the_merge_line(self):
