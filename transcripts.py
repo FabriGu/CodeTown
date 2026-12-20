@@ -3,6 +3,7 @@
 import glob
 import json
 import os
+import re
 
 import session
 from events import Agent
@@ -97,6 +98,45 @@ def _tool_uses_from_line(line):
         if isinstance(block, dict) and block.get("type") == "tool_use":
             found.append((block.get("name"), block.get("input") or {}))
     return found
+
+
+# A path-looking word in error text: "src/a.py", "/abs/x.ts:12", "lib\\b.rs(3,4)".
+PATHLIKE = re.compile(r"[\w./\\-]*[\w-]\.[A-Za-z][\w]{0,5}")
+
+
+def _error_texts_from_line(line):
+    """The text of every tool result in a line that came back as an error."""
+    try:
+        entry = json.loads(line)
+    except ValueError:
+        return []
+    if not isinstance(entry, dict) or entry.get("type") not in (None, "user"):
+        return []
+    content = (entry.get("message") or {}).get("content")
+    found = []
+    for block in content if isinstance(content, list) else ():
+        if not (isinstance(block, dict) and block.get("type") == "tool_result"
+                and block.get("is_error")):
+            continue
+        body = block.get("content")
+        if isinstance(body, list):
+            body = "\n".join(b.get("text", "") for b in body if isinstance(b, dict))
+        if isinstance(body, str):
+            found.append(body)
+    return found
+
+
+def error_paths(text, root, max_paths=8):
+    """Files under root that an error names, as absolute paths, first seen first."""
+    out = []
+    for word in PATHLIKE.findall(text):
+        word = word.strip("./\\") if not os.path.isabs(word) else word
+        full = word if os.path.isabs(word) else os.path.join(root, word)
+        if full not in out and os.path.isfile(full):
+            out.append(full)
+            if len(out) >= max_paths:
+                break
+    return out
 
 
 MAIN_TEAM = "main"
@@ -257,8 +297,9 @@ class TranscriptTail:
 
     def poll(self):
         """(kind, agent, path) in transcript order: every read in the repo or a worktree, and
-        every edit, write or delete in the main checkout, and ("touch", None, worktree name) for
-        a change in a worktree, whose own observer reports it."""
+        every edit, write or delete in the main checkout, ("touch", None, worktree name) for
+        a change in a worktree, whose own observer reports it, and ("broken", agent, path) for
+        each repo file a tool result that came back as an error names."""
         chunk = self._read_new().decode("utf-8", errors="replace")
         if not chunk and not self._partial:
             self._scan_subagents()
@@ -273,6 +314,11 @@ class TranscriptTail:
             for name, _args in _tool_uses_from_line(line):
                 if name == "Task":
                     self._has_task = True
+            for text in _error_texts_from_line(line):
+                for full in error_paths(text, self.repo_root):
+                    if self.worktree_paths.in_repo_or_worktree(full):
+                        events.append(("broken", self._agent,
+                                       self.worktree_paths.rel_for_worktree(full)))
             for step in _steps_from_line(line, self.repo_root):
                 if step.path and self.worktree_paths.in_repo_or_worktree(step.path):
                     self._repo_paths.append(step.path)

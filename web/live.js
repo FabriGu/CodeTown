@@ -58,7 +58,7 @@ export function applyState(msg) {
   return {
     version: msg.version,
     clawds: new Map(msg.clawds.map((r) => [r.id, { ...r, at: msg.t }])),
-    scaffold: msg.scaffold, edits: msg.edits || {}, sites: msg.sites, flags: msg.flags, status: msg.status,
+    scaffold: msg.scaffold, broken: msg.broken || [], edits: msg.edits || {}, sites: msg.sites, flags: msg.flags, status: msg.status,
     camera: msg.camera,
   };
 }
@@ -66,7 +66,7 @@ export function applyState(msg) {
 export function applyTick(live, msg) {
   for (const r of msg.clawds || []) live.clawds.set(r.id, { ...r, at: msg.t });
   for (const id of msg.gone || []) live.clawds.delete(id);
-  for (const key of ["scaffold", "edits", "sites", "flags", "status", "camera"]) {
+  for (const key of ["scaffold", "broken", "edits", "sites", "flags", "status", "camera"]) {
     if (key in msg) live[key] = msg[key];
   }
   return live;

@@ -75,7 +75,7 @@ class RecordTest(unittest.TestCase):
         text = json.dumps(townjson.state_message(cur, 0.1))
         self.assertNotIn("def ", text)
         msg = json.loads(text)
-        self.assertEqual(set(msg), {"t", "version", "clawds", "scaffold", "edits", "sites", "flags",
+        self.assertEqual(set(msg), {"t", "version", "clawds", "scaffold", "broken", "edits", "sites", "flags",
                                     "status", "camera"})
         self.assertEqual(msg["status"][1], "world task 1 edited app/main.py")
         self.assertEqual(msg["camera"], "w1/task-1")

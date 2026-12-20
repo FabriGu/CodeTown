@@ -1,4 +1,5 @@
 import json
+import json
 import os
 import shutil
 import tempfile
@@ -261,6 +262,26 @@ class MainCheckoutSessionTest(unittest.TestCase):
         self._write(self.main, "hub/b.py", 0)
         self.clock.advance(watch.SHOWN_POLL)
         self.assertEqual(["hub/b.py"], [e.path for e in self.w.poll() if e.kind == "edit"])
+
+    def test_a_file_an_error_names_burns_until_it_is_edited(self):
+        path = self._session("s1", use("Read", file_path=os.path.join(self.main, "hub/a.py")))
+        error = {"type": "user", "message": {"content": [{
+            "type": "tool_result", "is_error": True,
+            "content": "FAILED\nTraceback:\n  File \"" + os.path.join(self.main, "hub/b.py")
+                       + "\", line 1\nhub/a.py:3 ok? no.txt"}]}}
+        fine = {"type": "user", "message": {"content": [{
+            "type": "tool_result", "content": "hub/a.py all good"}]}}
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(fine) + "\n" + json.dumps(error) + "\n")
+        self.clock.advance(1)
+        self.w.poll()
+        self.assertEqual(["hub/a.py", "hub/b.py"], self.w.state().broken)
+        self._write(self.main, "hub/b.py", 1)
+        self._changes()
+        self.assertEqual(["hub/a.py"], self.w.state().broken, "the edit puts b out")
+        self.clock.advance(watch.BROKEN_FOR)
+        self.w.poll()
+        self.assertEqual([], self.w.state().broken, "and nothing burns forever")
 
     def test_an_editor_with_no_session_is_not_drawn(self):
         self._write(self.main, "hub/b.py", 0)

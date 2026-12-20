@@ -36,8 +36,9 @@ export const WINDOW = {
 };
 export const WEED = { colour: [70, 120, 52], size: 0.08, count: 14 };
 export const FIRE = {
-  flames: [[255, 214, 90], [255, 140, 40], [255, 72, 32]], smoke: [92, 92, 100],
-  cubes: 12, size: 0.16, speed: 0.6, flame_rise: 0.9, smoke_rise: 2.2,
+  flames: [[255, 240, 140], [255, 196, 60], [255, 128, 32], [228, 64, 28]],
+  smoke: [[120, 116, 120], [92, 90, 96], [70, 68, 74]],
+  cubes: 48, size: 0.3, speed: 0.9, flicker: 8, flame_rise: 1.6, smoke_rise: 5, min_side: 0.9,
 };
 
 export const WAREHOUSE = { wall: [122, 136, 152], roof: [86, 92, 104], height_px: 9, footprint: 0.9 };

@@ -54,6 +54,32 @@ rewrites of working logic. Ticks live in `PROGRESS.md`.
 - **Not doing:** new dependencies, a terminal-view restyle, a layout rewrite, bloom/shaders
   beyond the existing dither pass.
 
+## Owner feedback, 2026-12-21 (locked)
+
+From a screenshot of `~/Projects/rsvpnano` on the current look:
+
+- **The orange "crop field" goes.** It is the grid of construction sites (`site` tiles: files a
+  worktree is creating), laid out in rows past the town's front edge on bare grass. It keeps its
+  meaning but gets a real look and place: each is a dug foundation (dirt, stakes, string, a
+  small pile of planks) and the rows sit inside the island's outline, not on a slab of empty
+  grass. No flat orange tiles anywhere.
+- **Organic, compact island.** The browser draws only land within reach of something built: a
+  tile is land if it is within `ISLAND.reach` tiles (plus noise) of a building, warehouse, site,
+  Town Hall or a street serving one. That crops empty margins and gives an irregular
+  coastline. Water meeting the void spills as falls; the rock underside is built under that
+  outline, deepest in the middle, so it tapers to a point from any shape.
+- **Streets serve buildings.** A street or avenue tile with no building, warehouse, site or
+  Town Hall within `STREETS.serve` tiles is drawn as a grass footpath, not paving; the crowd
+  still walks it (layout untouched).
+- **Parks are deliberate.** A large patch of open grass becomes a park: hedge edge, clumps of
+  trees, a pond, benches. Small leftover patches stay plain grass.
+- **Height falls off from each district's core.** Within each district, lots are handed out
+  tallest-first from the district's middle outward (Python, `plat`), so every neighbourhood
+  has a centre and towers are not crammed in one corner. One test.
+- **Proof on the owner's repo.** Stills of `~/Projects/rsvpnano` as well as CodeTown, before
+  and after.
+- **Merge `origin/revamp/2026-12`** (c2035ae, the Maestro detection fix) before the demo.
+
 ## Steps (in order; each visible step: shoot, suites green, commit)
 
 1. **Sky and island.** Gradient sky, clouds, floating rocks; drop the sea ring; rocky tapered
@@ -68,12 +94,18 @@ rewrites of working logic. Ticks live in `PROGRESS.md`.
    crumbling look. Shot: `progress/15-age/`.
 6. **Broken.** `transcripts.py` error-result signal, live `broken`, test; pixel fire and smoke.
    Shot: `progress/16-fire/`.
+6b. **Organic island** (feedback): land mask, coastline, falls and underside from it; quiet
+    streets as paths; deliberate parks; sites as foundations. Shots of CodeTown and rsvpnano:
+    `progress/20-organic/`.
+6c. **District cores** (feedback): tallest-first from each district's middle, test. Shot:
+    `progress/21-cores/`.
 7. **Scaffolding.** Recent-only selection, test; poles, planks, bracing, hoist, workers. Shot:
    `progress/17-scaffold/`.
 8. **Townsfolk.** Ambient walkers on streets. Shot: `progress/18-folk/`.
 9. **Pixel pass.** Chunkier dither, check the recording. Shot: `progress/19-pixel/`.
-10. **Proof.** `progress/ISLAND.png` (CodeTown itself), `progress/BEFORE-AFTER-island.png`
-    (current look vs island, same repo, same command), `progress/demo-island.mp4` + `.gif`
+10. **Proof.** Merge `origin/revamp/2026-12` first. `progress/ISLAND.png` (CodeTown itself),
+    `progress/ISLAND-rsvpnano.png`, `progress/BEFORE-AFTER-island.png` (current look vs island,
+    CodeTown and rsvpnano, same command), `progress/demo-island.mp4` + `.gif`
     (< 4 MB) from a real Claude tab on a scratch clone.
 11. **Finish.** Round-3 section in `REVAMP-REPORT.md`, README updated (what age, fire and
     scaffolding mean now), project CLAUDE.md touched if a gotcha was learned, push

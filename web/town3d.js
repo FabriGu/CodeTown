@@ -25,7 +25,7 @@ const $ = (id) => document.getElementById(id);
 const px = (p) => p / LOOK.PX_PER_UNIT;
 const view = { doc: null, scene: null, townGroup: null, liveGroup: null, box: null, walls: null,
   windows: null, fire: null, warehouses: null, roadMeshes: [], strip: null, disc: null,
-  dither: null, selected: null, live: null, flow: null, clouds: null, rocks: null,
+  dither: null, selected: null, live: null, flow: null, staticFires: [], clouds: null, rocks: null,
   offset: 0, clawds: new Map(), scaffoldMesh: null, sitesMesh: null, flagsMesh: null,
   source: null, mode: L.AUTO, centres: null, places: null, home: null, labels: new Map(), labelsShown: 0, controls: null,
   drops: new Map(), dropBases: new Map(), pulses: new Map(), scaffolded: new Set(), edits: {}, townFetchId: 0, reconnectTimer: null };
@@ -52,6 +52,7 @@ town3d.report = () => ({
   poses: Object.fromEntries([...(view.live?.clawds || new Map()).values()].map((r) => [r.id, r.pose])),
   live: town3d.live,
   scaffold_boxes: view.scaffoldMesh ? view.scaffoldMesh.count : 0,
+  burning: town3d.burning || 0,
   mode: modeString(view.mode),
   labels: view.labelsShown,
   line1: $("line1").textContent,
@@ -307,7 +308,7 @@ function buildings(doc) {
         walls.add(wx, wy, wz, sx, sy, sz, colour(c), { kind: "building", index, part: "age" });
       }
     });
-    if (b.problems.includes(FIRE)) fires.push({ x: cx, y: px(top.z1 + LOOK.ROOF_PX), z: cz, side });
+    if (b.problems.includes(FIRE)) fires.push(fireAt(b, doc));
     if (b.problems.includes(ABANDONED)) {
       addWeeds(walls, cx, cz, b.tiers[0].half / doc.half_w, { kind: "building", index, part: "weed" });
     }
@@ -760,6 +761,7 @@ function syncLive(tick) {
     }
     view.edits = { ...(view.live.edits || {}) };
   }
+  if (all || "broken" in tick) rebuildFire();
   if (all || "sites" in tick) {
     view.liveGroup.remove(view.sitesMesh);
     rebuildSites();
@@ -977,10 +979,33 @@ function placeClawds(now, camera) {
   }
 }
 
+// Where a burning building's fire sits: on its roof, as wide as its top.
+function fireAt(b, doc) {
+  const [x, z, size] = b.lot, top = b.tiers[b.tiers.length - 1];
+  return { x: x + size / 2, y: px(top.z1 + LOOK.ROOF_PX), z: z + size / 2,
+    side: Math.max(LOOK.FIRE.min_side, top.half / doc.half_w), base: b.tiers[0].half / doc.half_w,
+    path: b.path };
+}
+
+// Files that won't parse burn from the start; files an error in the live session named
+// (watch's `broken`) burn while it lasts.
+function rebuildFire() {
+  const lit = new Set(view.staticFires.map((f) => f.path));
+  const live = (view.live?.broken || []).map(buildingByPath).filter((b) => b && !lit.has(b.path));
+  const fires = [...view.staticFires, ...live.map((b) => fireAt(b, view.doc))];
+  if (view.fire) {
+    view.townGroup.remove(view.fire);
+    disposeMesh(view.fire);
+  }
+  view.fire = fireMesh(fires, view.box);
+  view.townGroup.add(view.fire);
+  town3d.burning = fires.length;
+}
+
 function fireMesh(fires, box) {
   const boxes = new Boxes();
   for (const f of fires) {
-    for (let k = 0; k < LOOK.FIRE.cubes; k++) boxes.add(f.x, f.y, f.z, 0, 0, 0, colour(LOOK.FIRE.smoke));
+    for (let k = 0; k < LOOK.FIRE.cubes; k++) boxes.add(f.x, f.y, f.z, 0, 0, 0, colour(LOOK.FIRE.smoke[0]));
   }
   const mesh = boxes.mesh(box);
   mesh.frustumCulled = false;
@@ -988,23 +1013,38 @@ function fireMesh(fires, box) {
   return mesh;
 }
 
+// Flames lick the roof and the two front walls, flickering in steps like pixel art; smoke
+// rises above, widening and darkening as it goes.
 function burn(mesh, t) {
+  if (!mesh) return;
   const F = LOOK.FIRE, fires = mesh.userData.fires;
   if (!fires.length) return;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion();
   const p = new THREE.Vector3(), s = new THREE.Vector3();
+  const step = Math.floor(t * F.flicker) / F.flicker;
   fires.forEach((f, j) => {
     for (let k = 0; k < F.cubes; k++) {
-      const phase = (t * F.speed + k / F.cubes) % 1;
-      const smoke = k % 3 === 2, turn = k * 2.4 + t;
-      const r = f.side * 0.35 * (1 - phase * 0.5);
-      const size = F.size * (smoke ? 1 + phase : 1 - phase * 0.6);
-      const rise = phase * (smoke ? F.smoke_rise : F.flame_rise);
-      const i = j * F.cubes + k;
-      mesh.setMatrixAt(i, m.compose(p.set(f.x + Math.cos(turn) * r, f.y + rise + size / 2,
-        f.z + Math.sin(turn) * r), q, s.set(size, size, size)));
+      const seed = I.rand(j, k, 3), phase = (step * F.speed + seed) % 1;
+      const kind = k % 4, smoke = kind === 3, wall = kind === 2;
+      let x, y, z, size;
+      if (wall) {
+        // a tongue of flame up a front face, from a window
+        const face = k % 8 < 4, along = (I.rand(j, k, 4) - 0.5) * f.base * 0.9;
+        const h = f.y * (0.2 + I.rand(j, k, 5) * 0.7);
+        x = f.x + (face ? f.base / 2 + 0.04 : along);
+        z = f.z + (face ? along : f.base / 2 + 0.04);
+        y = Math.min(f.y, h + phase * F.flame_rise);
+        size = F.size * (1.1 - phase * 0.7);
+      } else {
+        const turn = k * 2.4 + step, r = f.side * 0.4 * (1 - phase * 0.5);
+        size = F.size * (smoke ? 1.2 + phase * 2 : 1.3 - phase * 0.8);
+        x = f.x + Math.cos(turn) * r;
+        z = f.z + Math.sin(turn) * r;
+        y = f.y + phase * (smoke ? F.smoke_rise : F.flame_rise) + size / 2;
+      }
+      mesh.setMatrixAt(j * F.cubes + k, m.compose(p.set(x, y, z), q, s.set(size, size, size)));
       const flame = F.flames[Math.min(F.flames.length - 1, Math.floor(phase * F.flames.length))];
-      mesh.setColorAt(i, colour(smoke ? F.smoke : flame));
+      mesh.setColorAt(j * F.cubes + k, colour(smoke ? F.smoke[Math.floor(phase * F.smoke.length)] : flame));
     }
   });
   mesh.instanceMatrix.needsUpdate = true;
@@ -1018,9 +1058,11 @@ function fillTownGroup(doc) {
   const town = buildings(doc);
   view.walls = town.walls.mesh(view.box);
   view.windows = town.windows.mesh(view.box);
-  view.fire = fireMesh(town.fires, view.box);
+  view.staticFires = town.fires;
   view.warehouses = warehouses(doc).mesh(view.box);
-  view.townGroup.add(view.walls, view.windows, view.fire, view.warehouses);
+  view.townGroup.add(view.walls, view.windows, view.warehouses);
+  view.fire = null;
+  rebuildFire();
   view.townGroup.add(townHall(doc.hall).mesh(view.box));
   setRoads(doc.roads);
 }

@@ -6,9 +6,11 @@
 - [x] 3. River and bridges (Python + test) (`progress/13-river/`)
 - [x] 4. Streets, plaza, props, neighbourhoods (`progress/14-streets/`)
 - [x] 5. Age signal (Python + test) and crumbling look (`progress/15-age/`)
-- [ ] 6. Broken signal (Python + test) and pixel fire
+- [x] 6. Broken signal (Python + test) and pixel fire (`progress/16-fire/`)
+- [ ] 6b. Organic island: land mask, coastline, quiet streets, parks, sites as foundations
+- [ ] 6c. District cores: tallest-first from each district's middle (Python + test)
 - [ ] 7. Recent-only scaffolding (Python + test) and real scaffolding
 - [ ] 8. Ambient townsfolk
 - [ ] 9. Chunkier pixel pass
-- [ ] 10. Proof: ISLAND.png, BEFORE-AFTER-island.png, demo-island.mp4 + gif (< 4 MB)
+- [ ] 10. Proof (after merging origin/revamp/2026-12): ISLAND.png, ISLAND-rsvpnano.png, BEFORE-AFTER-island.png, demo-island.mp4 + gif (< 4 MB)
 - [ ] 11. Report, README, push `visual/island`

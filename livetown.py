@@ -261,6 +261,9 @@ class LiveTown:
     def scaffold(self):
         return self.crowd.effective_scaffold(self.state)
 
+    def broken(self):
+        return list(self.state.broken)
+
     def edits(self):
         return dict(self.crowd.edit_counts)
 

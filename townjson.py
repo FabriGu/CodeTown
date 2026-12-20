@@ -21,7 +21,7 @@ LETTERS = {"grass": "g", "water": "w", "quay": "q", "dock": "d", "avenue": "a",
            "street": "s", "lot": "l", "plot": "p", "vacant": "v", "site": "c"}
 
 MOTION = ("tile", "facing", "path_i", "walk_t")
-LIVE_FIELDS = ("scaffold", "edits", "sites", "flags", "status", "camera")
+LIVE_FIELDS = ("scaffold", "broken", "edits", "sites", "flags", "status", "camera")
 
 
 def road(r):
@@ -141,6 +141,7 @@ def live_state(live, director):
         "clawds": {c.agent_id: clawd(c, live, follow, tc)
                    for c in sorted(live.crowd.clawds(), key=lambda c: c.agent_id)},
         "scaffold": {m: tc.get(team, 0) for m, team in sorted(live.scaffold().items())},
+        "broken": live.broken(),
         "edits": dict(sorted(live.edits().items())),
         "sites": [{"path": p, "tile": [x, y], "size": size, "scarf": tc.get(team, 0)}
                   for p, (x, y, size, team) in sorted(live.sites().items())],
@@ -170,8 +171,8 @@ def tick_message(prev, cur, t):
     if gone:
         out["gone"] = gone
     for name in LIVE_FIELDS:
-        if prev[name] != cur[name]:
-            out[name] = cur[name]
+        if prev.get(name) != cur.get(name):
+            out[name] = cur.get(name)
     if not out:
         return None
     out["t"] = t

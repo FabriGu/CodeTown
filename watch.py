@@ -33,6 +33,8 @@ MAIN_POLL = 1
 DIFF_INTERVAL = 2
 TRANSCRIPT_INTERVAL = 1
 TRANSCRIPT_RESCAN = 10
+EDITED = ("edit", "create", "write", "delete")
+BROKEN_FOR = 10 * 60   # a file an error named burns this long unless it is edited first
 MAIN_LIVE = 15 * 60   # a main-checkout transcript written this recently is a session at work
 LEDGER_PREFIX = ".superpowers/"
 LEDGER_EXCLUDE = ":(exclude).superpowers"
@@ -206,6 +208,7 @@ class WatchState:
     site_teams: dict[str, str] = field(default_factory=dict)
     main_tip: str = ""
     worktree_branches: dict[str, str] = field(default_factory=dict)
+    broken: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -390,6 +393,8 @@ class Watch:
         self._subagent_reads: dict[str, int] = {}
         self._diff_stats: dict[str, tuple[int, int]] = {}
         self._main_sessions: dict[str, tuple[Agent, str, float]] = {}
+        self._broken: dict[str, float] = {}   # module -> when an error last named it
+        self._lit: set[str] = set()   # named by an error this poll: an edit seen with it is older
         self._model = model if model is not None else survey.survey(self.repo_root)
         self._tracked = set(__import__("repo").Repo(self.repo_root).files())
         self._teams, self._last_used = load_colours(self.survey_dir)
@@ -474,7 +479,8 @@ class Watch:
             dict(self._reviewer_files), dict(self._diff_stats),
             self._main_mid_merge, self._main_moved_clean,
             dict(self._teams), worktree_count, worktree_teams, site_teams,
-            main_tip=self._poll_main_tip, worktree_branches=worktree_branches)
+            main_tip=self._poll_main_tip, worktree_branches=worktree_branches,
+            broken=sorted(self._broken))
 
     def _site_teams(self):
         teams = {}
@@ -1015,12 +1021,34 @@ class Watch:
                         if path:
                             self._note_activity(path)
                         continue
+                    if kind == "broken":
+                        mod = self._module_of(path)
+                        if mod:
+                            self._broken[mod] = self.clock.time()
+                            self._lit.add(mod)
+                        continue
                     if kind == session.READ:
                         events.append(Event("read", agent, path, now))
                     # A change in the main checkout: its observer reports it, as it lands.
         # After the transcripts, so a session found this poll already claims its edits.
         events.extend(self._poll_main_checkout(now))
+        self._cool_broken(events)
         return events
+
+    def _module_of(self, path):
+        kind, target = map_path(path, self._model, [], self._tracked)
+        return target if kind == "module" else None
+
+    def _cool_broken(self, events):
+        """An edit to a burning file puts it out (the fix lands; a new error relights it), and
+        nothing burns longer than BROKEN_FOR."""
+        for ev in events:
+            mod = self._module_of(ev.path) if ev.kind in EDITED and ev.path else None
+            if mod not in self._lit:
+                self._broken.pop(mod, None)
+        self._lit.clear()
+        cutoff = self.clock.time() - BROKEN_FOR
+        self._broken = {m: t for m, t in self._broken.items() if t > cutoff}
 
     def _project_dir(self, root):
         """Where Claude Code logs a session started in `root`."""
