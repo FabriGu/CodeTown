@@ -38,6 +38,7 @@ STATIC = {
     "/static/look.js": ("look.js", JS),
     "/static/live.js": ("live.js", JS),
     "/static/transit.js": ("transit.js", JS),
+    "/static/island.js": ("island.js", JS),
     "/static/vendor/three.module.js": ("vendor/three.module.js", JS),
     "/static/vendor/three.core.js": ("vendor/three.core.js", JS),
     "/static/vendor/OrbitControls.js": ("vendor/OrbitControls.js", JS),

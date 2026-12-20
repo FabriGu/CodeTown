@@ -67,11 +67,13 @@ export const DITHER = { pixel: 1, levels: 32, strength: 1 };
 // as near as keeps everything built inside frame: [half the width, [bottom, top]] of the screen,
 // where the whole screen is -1 to 1 each way. The top stops short of the status strip.
 export const CAMERA = {
-  fov: 35, elevation_deg: 35, azimuth_deg: 45, frame: [0.92, [-0.86, 0.84]],
+  fov: 35, elevation_deg: 30, azimuth_deg: 45, frame: [0.92, [-0.86, 0.84]],
   min_distance: 3, max_distance: 3, max_polar_deg: 85,
   // Following a Clawd: follow_distance tiles back when it stands, plus follow_spread tiles for
   // each tile between it and where it is walking, so both stay in shot.
   follow_ease: 2.2, follow_distance: 26, follow_spread: 1.5,
+  // How much of the island's rock (0 none, 1 down to its point) the first frame keeps in view.
+  show_depth: 0.45,
 };
 
 // Clawds, Town Hall, edited buildings and districts are always named. The max_buildings tallest
@@ -132,3 +134,31 @@ export const HALL = {
   height: 3.85,
 };
 export const DROP = { height_px: 48, time: 0.42 };
+
+// Round 3: the floating island. Decoration only; none of it carries data.
+// The sky, top of the screen to bottom: [where, rgb]. BACKGROUND above is its fallback.
+export const SKY = [[0, [74, 132, 214]], [0.55, [168, 210, 246]], [1, [236, 226, 236]]];
+// The rock under the land, in tiles: layers of blocks, each layer taper tiles narrower per side
+// (growing by taper_grow a layer), jag how much lower a block may hang than its layer.
+export const ISLAND = {
+  top: 0.2, block: 2, ring: 2, layer: 0.8, grow: 0.04, jag: 0.9, taper: 0.45, taper_grow: 0.3,
+  earth_layers: 3, earth: [[132, 92, 58], [118, 82, 52], [144, 102, 64]],
+  stone: [[112, 108, 112], [96, 92, 98], [126, 120, 122], [84, 80, 88]],
+  bank: [86, 156, 70],
+};
+// Waterfalls: edge water spills in falls width tiles wide every period tiles, offset along the
+// edge. A fall drops `fall` of the island's depth, fading from water to fade.
+export const FALLS = {
+  period: 11, width: 2, offset: 4, thickness: 0.18, segment: 0.8, lip: 0.12, fall: 0.7,
+  water: [96, 168, 232], fade: [226, 236, 246],
+  streaks: 6, streak: [236, 246, 255], streak_size: [0.16, 0.6], speed: 0.9,
+  mist: [244, 248, 252], mist_puffs: 5, mist_size: 0.5,
+};
+export const CLOUDS = {
+  count: 16, puffs: 5, size: 4, near: 0.6, far: 1.3, low: -30, high: 8, spin: 0.004,
+  colours: [[252, 252, 255], [238, 242, 250], [224, 230, 244]],
+};
+export const ROCKS = {
+  count: 7, size: 2.4, near: 0.62, far: 0.95, low: -14, high: 4, grass: [92, 162, 74],
+  bob: 0.35, speed: 0.4,
+};

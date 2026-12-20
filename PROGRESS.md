@@ -1,8 +1,8 @@
 # Round 3 progress
 
 - [x] 0. Plan: `PLAN.md`, `PROGRESS.md`, worktree on `visual/island`
-- [ ] 1. Sky and island underside
-- [ ] 2. Waterfalls, lake, docks
+- [x] 1. Sky and island underside (`progress/11-island/`)
+- [x] 2. Waterfalls, lake, docks (landed with step 1, same shot)
 - [ ] 3. River and bridges (Python + test)
 - [ ] 4. Streets, plaza, props, neighbourhoods
 - [ ] 5. Age signal (Python + test) and crumbling look

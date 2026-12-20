@@ -6,11 +6,13 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import * as LOOK from "./look.js";
 import * as L from "./live.js";
 import { transit, stations } from "./transit.js";
+import * as I from "./island.js";
 
 const NEEDED = ["PX_PER_UNIT", "BACKGROUND", "FACES", "GROUND", "TILE_THICKNESS", "WATER_DROP",
   "TREE", "WALLS", "ALTERNATE_SHADE", "AMBER", "ROOFS", "ROOF_PX", "FOCUS_ROOF", "GLASS",
   "WINDOW", "WEED", "FIRE", "WAREHOUSE", "ROADS", "ROAD_LIFT", "LINES", "TRANSIT", "DITHER",
-  "CAMERA", "LABEL", "SCARVES", "CLAWD", "POSES", "SCAFFOLD", "SITE", "FLAG", "HALL", "DROP", "PULSE"];
+  "CAMERA", "LABEL", "SCARVES", "CLAWD", "POSES", "SCAFFOLD", "SITE", "FLAG", "HALL", "DROP", "PULSE",
+  "SKY", "ISLAND", "FALLS", "CLOUDS", "ROCKS"];
 const proj = new THREE.Vector3(), goal = new THREE.Vector3(), offset = new THREE.Vector3(),
   delta = new THREE.Vector3(), world = new THREE.Vector3();
 const dropM = new THREE.Matrix4(), dropP = new THREE.Vector3(), dropS = new THREE.Vector3(),
@@ -23,7 +25,7 @@ const $ = (id) => document.getElementById(id);
 const px = (p) => p / LOOK.PX_PER_UNIT;
 const view = { doc: null, scene: null, townGroup: null, liveGroup: null, box: null, walls: null,
   windows: null, fire: null, warehouses: null, roadMeshes: [], strip: null, disc: null,
-  dither: null, selected: null, live: null,
+  dither: null, selected: null, live: null, flow: null, clouds: null, rocks: null,
   offset: 0, clawds: new Map(), scaffoldMesh: null, sitesMesh: null, flagsMesh: null,
   source: null, mode: L.AUTO, centres: null, places: null, home: null, labels: new Map(), labelsShown: 0, controls: null,
   drops: new Map(), dropBases: new Map(), pulses: new Map(), scaffolded: new Set(), edits: {}, townFetchId: 0, reconnectTimer: null };
@@ -121,15 +123,112 @@ class Boxes {
 function ground(doc) {
   const boxes = new Boxes();
   const t = LOOK.TILE_THICKNESS;
+  const bank = new Set(I.banks(doc.tiles, doc.legend, LOOK.FALLS).map(([x, z]) => `${x},${z}`));
   doc.tiles.forEach((row, z) => {
     for (let x = 0; x < row.length; x++) {
-      const kind = doc.legend[row[x]];
-      const top = kind === "water" ? -LOOK.WATER_DROP : 0;
+      const kind = doc.legend[row[x]], isBank = bank.has(`${x},${z}`);
+      const top = kind === "water" && !isBank ? -LOOK.WATER_DROP : 0;
       const k = 1 - 0.03 * ((x * 7 + z * 13) % 3);
-      boxes.add(x + 0.5, top - t / 2, z + 0.5, 1, t, 1, colour(LOOK.GROUND[kind], k));
+      boxes.add(x + 0.5, top - t / 2, z + 0.5, 1, t, 1,
+        colour(isBank ? LOOK.ISLAND.bank : LOOK.GROUND[kind], k));
     }
   });
   return boxes;
+}
+
+const addAll = (boxes, list) => {
+  for (const [x, y, z, sx, sy, sz, c] of list) boxes.add(x, y, z, sx, sy, sz, colour(c));
+  return boxes;
+};
+
+// The sky as a gradient texture behind everything.
+function skyTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1;
+  canvas.height = 256;
+  const g = canvas.getContext("2d");
+  for (let y = 0; y < 256; y++) {
+    const [r, gr, b] = I.skyColour(LOOK.SKY, y / 255);
+    g.fillStyle = `rgb(${r},${gr},${b})`;
+    g.fillRect(0, y, 1, 1);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Streaks sliding down each fall and mist puffing at its lip; placed every frame by flow().
+function flowMesh(spills, fall) {
+  const F = LOOK.FALLS, boxes = new Boxes();
+  const per = F.streaks + F.mist_puffs;
+  for (let i = 0; i < spills.length * per; i++) boxes.add(0, 0, 0, 0, 0, 0, colour(F.streak));
+  const mesh = boxes.mesh(view.box);
+  mesh.frustumCulled = false;
+  mesh.userData.spills = spills;
+  mesh.userData.fall = fall;
+  return mesh;
+}
+
+function flow(mesh, t) {
+  const F = LOOK.FALLS, spills = mesh.userData.spills, fall = mesh.userData.fall;
+  if (!spills.length) return;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion();
+  const p = new THREE.Vector3(), s = new THREE.Vector3();
+  const streak = colour(F.streak), mist = colour(F.mist);
+  const per = F.streaks + F.mist_puffs;
+  spills.forEach(([x, z, dx, dz], j) => {
+    const ox = x + 0.5 + dx * (0.5 + F.thickness), oz = z + 0.5 + dz * (0.5 + F.thickness);
+    for (let k = 0; k < F.streaks; k++) {
+      const phase = (t * F.speed / Math.sqrt(fall) * 4 + I.rand(x, z, k)) % 1;
+      const along = (I.rand(z, x, k + 3) - 0.5) * 0.8;
+      const [w, h] = F.streak_size;
+      mesh.setMatrixAt(j * per + k, m.compose(p.set(ox + (dz ? along : 0),
+        -F.lip - phase * phase * fall, oz + (dx ? along : 0)), q,
+      s.set(dx ? F.thickness : w, h * (1 + phase * 2), dz ? F.thickness : w)));
+      mesh.setColorAt(j * per + k, streak);
+    }
+    for (let k = 0; k < F.mist_puffs; k++) {
+      const phase = (t * 0.5 + k / F.mist_puffs + I.rand(x, z, k + 7)) % 1;
+      const size = F.mist_size * (0.4 + phase);
+      const out = 0.2 + phase * 0.9, along = (I.rand(x, z, k + 11) - 0.5);
+      mesh.setMatrixAt(j * per + F.streaks + k, m.compose(p.set(
+        x + 0.5 + dx * (0.5 + out) + (dz ? along : 0), -0.2 - phase * 1.2,
+        z + 0.5 + dz * (0.5 + out) + (dx ? along : 0)), q, s.set(size, size * 0.8, size)));
+      mesh.setColorAt(j * per + F.streaks + k, mist);
+    }
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.instanceColor.needsUpdate = true;
+}
+
+function islandParts(doc) {
+  const deep = I.depth(doc.size, LOOK.ISLAND), fall = deep * LOOK.FALLS.fall;
+  const spills = I.spills(doc.tiles, doc.legend, LOOK.FALLS);
+  view.townGroup.add(addAll(new Boxes(), I.underside(doc.size, LOOK.ISLAND)).mesh(view.box));
+  view.townGroup.add(addAll(new Boxes(), I.falls(spills, fall, LOOK.FALLS)).mesh(view.box));
+  view.flow = flowMesh(spills, fall);
+  view.townGroup.add(view.flow);
+  const [w, d] = doc.size;
+  for (const key of ["clouds", "rocks"]) {
+    const group = new THREE.Group();
+    group.position.set(w / 2, 0, d / 2);
+    const list = key === "clouds" ? I.clouds(doc.size, LOOK.CLOUDS)
+      : I.rocks(doc.size, LOOK.ROCKS, LOOK.ISLAND);
+    const mesh = addAll(new Boxes(), list.map(([x, y, z, ...rest]) => [x - w / 2, y, z - d / 2, ...rest]))
+      .mesh(view.box);
+    group.add(mesh);
+    view[key] = group;
+    view.townGroup.add(group);
+  }
+}
+
+function drift(t) {
+  if (view.clouds) view.clouds.rotation.y = t * LOOK.CLOUDS.spin;
+  if (view.rocks) {
+    view.rocks.rotation.y = -t * LOOK.CLOUDS.spin * 0.5;
+    view.rocks.position.y = Math.sin(t * LOOK.ROCKS.speed) * LOOK.ROCKS.bob;
+  }
+  if (view.flow) flow(view.flow, t);
 }
 
 function trees(doc) {
@@ -295,6 +394,10 @@ function disposeMesh(mesh) {
 
 function disposeTownChild(mesh) {
   if (!mesh) return;
+  if (mesh.isGroup) {
+    for (const child of mesh.children) disposeTownChild(child);
+    return;
+  }
   mesh.material?.dispose();
   if (mesh.geometry && ![view.box, view.strip, view.disc].includes(mesh.geometry)) mesh.geometry.dispose();
   mesh.dispose();
@@ -309,6 +412,7 @@ function disposeTownGroup() {
   view.windows = null;
   view.fire = null;
   view.warehouses = null;
+  view.flow = view.clouds = view.rocks = null;
 }
 
 function disposeClawd(group) {
@@ -892,6 +996,7 @@ function burn(mesh, t) {
 
 function fillTownGroup(doc) {
   view.townGroup.add(ground(doc).mesh(view.box));
+  islandParts(doc);
   for (const part of trees(doc)) view.townGroup.add(part.mesh(view.box));
   const town = buildings(doc);
   view.walls = town.walls.mesh(view.box);
@@ -905,7 +1010,7 @@ function fillTownGroup(doc) {
 
 function build(doc) {
   view.scene = new THREE.Scene();
-  view.scene.background = colour(LOOK.BACKGROUND);
+  view.scene.background = skyTexture();
   view.box = shadedBox();
   view.strip = painted(new THREE.BoxGeometry(1, 1, 1));
   view.disc = painted(new THREE.CylinderGeometry(0.5, 0.5, 1, 24));
@@ -932,6 +1037,11 @@ function townBounds(doc) {
   for (const w of doc.warehouses) grow(w.lot, px(LOOK.WAREHOUSE.height_px));
   if (doc.hall) grow([doc.hall[0], doc.hall[1], 1], LOOK.HALL.height);
   if (box.isEmpty()) grow([0, 0, Math.max(...doc.size)], 0);
+  // The island is the picture too: its land and the top of the rock below it stay in frame.
+  const [w, d] = doc.size, below = -I.depth(doc.size, LOOK.ISLAND) * LOOK.CAMERA.show_depth;
+  box.expandByPoint(world.set(w / 2, below, d / 2));
+  box.expandByPoint(world.set(0, 0, 0));
+  box.expandByPoint(world.set(w, 0, d));
   return box;
 }
 
@@ -1160,6 +1270,7 @@ function run(renderer, camera, controls) {
     last = now;
     controls.update();
     burn(view.fire, now / 1000);
+    drift(now / 1000);
     const nowSec = serverNow();
     applyDrops(nowSec);
     applyPulses(now / 1000);

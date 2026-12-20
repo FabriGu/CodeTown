@@ -1,0 +1,152 @@
+// The island the town stands on, and the sky round it: decoration only, no data. Every function
+// returns plain boxes [x, y, z, width, height, depth, rgb] so town3d.js can instance them and
+// node can test them. Sizes come from look.js; size is the town's [width, depth] in tiles.
+
+// A repeatable number in [0, 1) for a grid cell, so the island looks the same every load.
+export function rand(x, y, salt = 0) {
+  let h = (Math.imul(x | 0, 73856093) ^ Math.imul(y | 0, 19349663) ^ Math.imul(salt + 1, 83492791)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+const pickOf = (list, r) => list[Math.min(list.length - 1, Math.floor(r * list.length))];
+
+// The rock under the land: rings of blocks, each layer smaller than the one above, ending in a
+// point. Only a ring is drawn per layer (the camera never looks from below), each block hanging
+// a little lower than the layer so the underside reads as rock, not a stepped pyramid.
+export function underside([w, d], U) {
+  const out = [];
+  const cx = w / 2, cz = d / 2;
+  let hw = w / 2, hd = d / 2, top = -U.top;
+  for (let layer = 0; hw > U.block / 2 && hd > U.block / 2; layer++) {
+    const h = U.layer * (1 + layer * U.grow);
+    const colours = layer < U.earth_layers ? U.earth : U.stone;
+    const ring = U.block * U.ring;
+    for (let x = cx - hw; x < cx + hw - 1e-6; x += U.block) {
+      for (let z = cz - hd; z < cz + hd - 1e-6; z += U.block) {
+        const bw = Math.min(U.block, cx + hw - x), bd = Math.min(U.block, cz + hd - z);
+        const edge = Math.min(x - (cx - hw), cx + hw - x - bw, z - (cz - hd), cz + hd - z - bd);
+        if (edge >= ring) continue;
+        const r = rand(Math.round(x * 4), Math.round(z * 4), layer);
+        const bh = h * (1 + r * U.jag);
+        out.push([x + bw / 2, top - bh / 2, z + bd / 2, bw, bh, bd, pickOf(colours, rand(x * 7, z * 3, layer + 9))]);
+      }
+    }
+    top -= h;
+    const shrink = U.taper * (1 + layer * U.taper_grow);
+    hw -= shrink * (w / Math.max(w, d));
+    hd -= shrink * (d / Math.max(w, d));
+  }
+  out.push([cx, top - U.layer, cz, U.block, U.layer * 2, U.block, U.stone[0]]);
+  return out;
+}
+
+// How far below the land the island's point is: where waterfalls fade out and the frame ends.
+export function depth(size, U) {
+  return undersideBottom(underside(size, U));
+}
+
+function undersideBottom(boxes) {
+  return -Math.min(...boxes.map(([, y, , , h]) => y - h / 2));
+}
+
+// Water on the island's very edge spills over in falls `width` tiles wide every `period` tiles;
+// the rest of the edge is a grassy bank, so the canals look held in. Returns
+// [x, z, dx, dz] per spilling tile, (dx, dz) pointing out over the edge.
+export function spills(tiles, legend, W) {
+  const d = tiles.length, w = d ? tiles[0].length : 0, out = [];
+  const water = (x, z) => legend[tiles[z][x]] === "water";
+  const edge = (x, z, dx, dz, along) => {
+    if (water(x, z) && along % W.period < W.width) out.push([x, z, dx, dz]);
+  };
+  for (let x = 0; x < w; x++) {
+    edge(x, 0, 0, -1, x + W.offset);
+    if (d > 1) edge(x, d - 1, 0, 1, x + W.offset);
+  }
+  for (let z = 1; z < d - 1; z++) {
+    edge(0, z, -1, 0, z + W.offset);
+    if (w > 1) edge(w - 1, z, 1, 0, z + W.offset);
+  }
+  return out;
+}
+
+// Edge water that does not spill: drawn as bank so falls come out of gaps in it.
+export function banks(tiles, legend, W) {
+  const d = tiles.length, w = d ? tiles[0].length : 0;
+  const spilling = new Set(spills(tiles, legend, W).map(([x, z]) => `${x},${z}`));
+  const out = [];
+  for (let z = 0; z < d; z++) {
+    for (let x = 0; x < w; x++) {
+      const onEdge = x === 0 || z === 0 || x === w - 1 || z === d - 1;
+      if (onEdge && legend[tiles[z][x]] === "water" && !spilling.has(`${x},${z}`)) out.push([x, z]);
+    }
+  }
+  return out;
+}
+
+// One falling sheet per spill: segments that fade from water to sky as they fall, so the
+// fall vanishes into the void. Moving streaks and mist are animated by town3d.js.
+export function falls(spillList, fall, W) {
+  const out = [];
+  const n = Math.max(1, Math.round(fall / W.segment));
+  for (const [x, z, dx, dz] of spillList) {
+    const ox = x + 0.5 + dx * (0.5 + W.thickness / 2), oz = z + 0.5 + dz * (0.5 + W.thickness / 2);
+    const sx = dx ? W.thickness : 1, sz = dz ? W.thickness : 1;
+    for (let i = 0; i < n; i++) {
+      const f = i / n, c = W.water.map((v, k) => Math.round(v + (W.fade[k] - v) * f));
+      const y = -W.lip - (i + 0.5) * (fall / n);
+      out.push([ox, y, oz, sx, fall / n + 0.01, sz, c]);
+    }
+  }
+  return out;
+}
+
+// Clouds: a few flat clumps of boxes scattered round and below the island.
+export function clouds([w, d], C) {
+  const out = [], span = Math.max(w, d);
+  for (let i = 0; i < C.count; i++) {
+    const a = rand(i, 1, 5) * Math.PI * 2, r = span * (C.near + rand(i, 2, 5) * (C.far - C.near));
+    const x = w / 2 + Math.cos(a) * r, z = d / 2 + Math.sin(a) * r;
+    const y = C.low + rand(i, 3, 5) * (C.high - C.low);
+    const size = C.size * (0.6 + rand(i, 4, 5));
+    for (let k = 0; k < C.puffs; k++) {
+      const px = (rand(i, k, 6) - 0.5) * size * 2.2, pz = (rand(i, k, 7) - 0.5) * size;
+      const s = size * (0.5 + rand(i, k, 8) * 0.6);
+      out.push([x + px, y + rand(i, k, 9) * s * 0.3, z + pz, s * 1.6, s * 0.45, s,
+        pickOf(C.colours, rand(i, k, 10))]);
+    }
+  }
+  return out;
+}
+
+// Small floating rocks round the island: a grass cap on a short tapering stack of stone.
+export function rocks([w, d], R, U) {
+  const out = [], span = Math.max(w, d);
+  for (let i = 0; i < R.count; i++) {
+    const a = rand(i, 1, 21) * Math.PI * 2, r = span * (R.near + rand(i, 2, 21) * (R.far - R.near));
+    const x = w / 2 + Math.cos(a) * r, z = d / 2 + Math.sin(a) * r;
+    const y = R.low + rand(i, 3, 21) * (R.high - R.low);
+    let s = R.size * (0.5 + rand(i, 4, 21));
+    out.push([x, y, z, s, s * 0.25, s, R.grass]);
+    let top = y - s * 0.125;
+    for (let k = 0; s > 0.25; k++) {
+      const h = s * 0.5;
+      out.push([x, top - h / 2, z, s, h, s, pickOf(k ? U.stone : U.earth, rand(i, k, 22))]);
+      top -= h;
+      s *= 0.62;
+    }
+  }
+  return out;
+}
+
+// A vertical gradient for the sky: stops are [where 0 top to 1 bottom, rgb].
+export function skyColour(stops, t) {
+  for (let i = 1; i < stops.length; i++) {
+    const [t1, c1] = stops[i], [t0, c0] = stops[i - 1];
+    if (t <= t1) {
+      const f = t1 > t0 ? (t - t0) / (t1 - t0) : 0;
+      return c0.map((v, k) => Math.round(v + (c1[k] - v) * f));
+    }
+  }
+  return stops[stops.length - 1][1];
+}

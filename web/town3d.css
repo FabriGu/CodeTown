@@ -1,4 +1,4 @@
-html, body { margin: 0; height: 100%; overflow: hidden; background: rgb(30, 66, 112);
+html, body { margin: 0; height: 100%; overflow: hidden; background: rgb(168, 210, 246);
   color: rgb(236, 236, 236); font: 13px/1.4 ui-monospace, Menlo, monospace; }
 canvas { display: block; }
 #status { position: fixed; top: 12px; left: 12px; max-width: calc(100% - 48px); padding: 7px 12px;
