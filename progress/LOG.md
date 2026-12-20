@@ -64,6 +64,9 @@ One line per step. Each step folder has `before.png` and `now.png`.
   `api-request-blob` lines, which repeat every tool call, are skipped (they doubled every read).
   Re-measured: main checkout mean 1.3 s, worst 2.2 s; worktree mean 2.1 s, worst 2.3 s; CPU
   4.1% while a session is live (3.0% in round 1, which never polled the main checkout).
+- **16-review**: one adversarial pass (Codex). Fixed four (no-building site crash, startup
+  race, double count after reading a worktree file, finished main session never leaving), each
+  with a test; the six left are listed in `REVAMP-REPORT.md` round 2 "Still rough".
 - **live proof, main checkout**: `demo-main.mp4` and `demo-main.gif` (3.5 MB), 30 s.
   `scripts/demo.py ~/Projects/auto_podcast progress/demo-main --where main`: a real `claude -p`
   session in a scratch clone's main checkout edits `main.py`, `src/stereo_tts.py` and the

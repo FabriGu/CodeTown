@@ -134,15 +134,15 @@ lines repeat every tool call, which doubled every read in the event stream; they
 | Round 2 | mean 1.3 s, worst 2.2 s | mean 2.1 s, worst 2.3 s | 4.1% while a session is live |
 
 End to end in the real demo (`progress/demo-main.mp4`, `claude -p` in auto_podcast's scratch
-main checkout): first file changed at 14.2 s, figure at `main.py` at 16.7 s, **2.6 s**.
+main checkout): first file changed at 14.2 s, figure at `main.py` at 16.7 s, **2.6 s** (recorded before the review fixes, which only move the main-checkout poll later in the same 1 s poll).
 `progress/FINAL-2.png` puts round 1's code on the same kind of session (an "agent" stuck at Town
 Hall from its reads, nothing scaffolded) next to round 2's arrival frame.
 
 ## Tests (last commit)
 
 ```
-python3 -m unittest           Ran 855 tests ... OK (skipped=201)
-.venv/bin/python -m unittest  Ran 855 tests ... OK (skipped=1)
+python3 -m unittest           Ran 858 tests ... OK (skipped=201)
+.venv/bin/python -m unittest  Ran 858 tests ... OK (skipped=1)
 node --test web/              tests 31, pass 31, fail 0
 ```
 
@@ -171,5 +171,17 @@ main-checkout implementer.
   session there isn't drawn.
 - The perf commit (f975e93) holds only `scripts/latency.py`: the worktree wake-up code landed
   in the commit before it, because both live in `watch.py`.
+- Review (one adversarial pass, Codex, 10 findings). Fixed: a site in a town with no buildings
+  crashed the simulation (`watch_sites.layout_sites`, also hit by worktrees); a session that
+  started and edited just before the main checkout's 10 s poll could lose that edit (the main
+  checkout is now polled after transcripts are found); a main session that had also read a
+  worktree file counted each main edit twice; a finished main session's figure never left (it
+  leaves 15 min after its transcript goes quiet). Left: a relative `file_path` in a worktree
+  session's transcript doesn't wake that worktree (Claude writes absolute paths); an edit logged
+  only in a subagent transcript doesn't wake one either; a human save just before a session
+  starts can be drawn as the session's; a new file that is committed and resurveyed still walks
+  to its old site; same-poll order holds within one checkout, not across main and a worktree; a
+  resurvey mid-walk keeps the old step time; a repeat edit while the first blink still runs
+  gets no second blink.
 - Round 1's rough edges not touched this round still stand (Town Hall far from the skyline,
   the grown figure overlapping its neighbours, the review findings listed above).

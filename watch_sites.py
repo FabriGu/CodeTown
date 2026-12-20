@@ -14,7 +14,7 @@ def layout_sites(tmap, site_paths):
     folders = {}
     for p in site_paths:
         folders.setdefault(_top_folder(p), []).append(p)
-    top = max(y + s for _, y, s in lots.values()) + 1
+    top = max((y + s for _, y, s in lots.values()), default=0) + 1
     width = tmap.width - 2
     sites, x, y, deepest = {}, 0, top, 0
     for members in folders.values():

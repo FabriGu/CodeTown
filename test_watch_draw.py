@@ -111,6 +111,11 @@ class WatchDrawTest(unittest.TestCase):
         for x, y in drawtown.flag_pixel_positions(scene, b):
             self.assertEqual(fb.get(x, y), expected)
 
+    def test_a_site_in_a_town_with_no_buildings_goes_at_the_front(self):
+        from types import SimpleNamespace
+        empty = SimpleNamespace(buildings={}, width=10)
+        self.assertEqual(watch_sites.layout_sites(empty, ["new.py"]), {"new.py": (0, 1, 1)})
+
     def test_site_orange_block_with_team_accent(self):
         scene = self._scene()
         lots = watch_sites.layout_sites(self.tmap, ["app/new_a.py", "lib/new_b.py"])

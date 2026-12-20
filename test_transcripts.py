@@ -282,6 +282,23 @@ class MainCheckoutSessionTest(unittest.TestCase):
         self.assertEqual({"w1": ("implementer", "hub/a.py"), "main": ("implementer", "hub/b.py")},
                          by_place)
 
+    def test_a_session_that_read_a_worktree_still_counts_a_main_edit_once(self):
+        self._session("s5", use("Read", file_path=os.path.join(self.wt, "hub/a.py")),
+                      use("Edit", file_path=os.path.join(self.main, "hub/b.py")))
+        self._write(self.main, "hub/b.py", 0)
+        self.assertEqual(["hub/b.py"], [e.path for e in self._changes()])
+
+    def test_a_finished_session_leaves(self):
+        path = self._session("s6", use("Read", file_path=os.path.join(self.main, "hub/a.py")))
+        self._write(self.main, "hub/b.py", 0)
+        agent = self._changes()[0].agent
+        old = time.time() - watch.MAIN_LIVE - 1
+        os.utime(path, (old, old))
+        self.clock.advance(watch.MAIN_LIVE)
+        leaves = [e for e in self.w.poll() if e.kind == "leave"]
+        self.assertEqual([agent.id], [e.agent.id for e in leaves])
+        self.assertFalse(any(a.agent.id == agent.id for a in self.w.state().agents))
+
     def test_request_log_lines_do_not_repeat_calls(self):
         read = use("Read", file_path=os.path.join(self.main, "hub/a.py"))
         path = os.path.join(self.w._own_project_dir, "s4.jsonl")

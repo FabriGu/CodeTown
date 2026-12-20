@@ -34,7 +34,6 @@ DIFF_INTERVAL = 2
 TRANSCRIPT_INTERVAL = 1
 TRANSCRIPT_RESCAN = 10
 MAIN_LIVE = 15 * 60   # a main-checkout transcript written this recently is a session at work
-CHANGE_KINDS = {session.EDIT: "edit", session.WRITE: "create", session.DELETE: "delete"}
 LEDGER_PREFIX = ".superpowers/"
 LEDGER_EXCLUDE = ":(exclude).superpowers"
 
@@ -462,9 +461,8 @@ class Watch:
         for tail in self._transcripts.values():
             if tail._agent and tail._agent.role == "orchestrator":
                 agents.append(AgentState(tail._agent, "idle", None))
-        for agent, path, when in self._main_sessions.values():
-            if self.clock.time() - when < ACTIVE_SECONDS:
-                agents.append(AgentState(agent, "working", path))
+        for agent, path, _when in self._main_sessions.values():
+            agents.append(AgentState(agent, "working", path))
         site_teams = self._site_teams()
         worktree_teams = {wt.name: wt.team for wt in self._worktrees
                           if wt.path != self.repo_root}
@@ -1001,7 +999,6 @@ class Watch:
             events.extend(self._poll_worktree(
                 wt, interval, observer_events=obs_ev if wt.name in observer_results else None))
             self._maybe_refresh_branch(wt, now)
-        events.extend(self._poll_main_checkout(now))
         if now - self._last_transcript_scan >= TRANSCRIPT_RESCAN:
             self._add_transcripts(discover_transcripts(self.home, self.clock.time(), ACTIVE_SECONDS))
             self._last_transcript_scan = now
@@ -1018,9 +1015,11 @@ class Watch:
                         if path:
                             self._note_activity(path)
                         continue
-                    event = self._transcript_event(kind, agent, path, now)
-                    if event:
-                        events.append(event)
+                    if kind == session.READ:
+                        events.append(Event("read", agent, path, now))
+                    # A change in the main checkout: its observer reports it, as it lands.
+        # After the transcripts, so a session found this poll already claims its edits.
+        events.extend(self._poll_main_checkout(now))
         return events
 
     def _project_dir(self, root):
@@ -1053,16 +1052,6 @@ class Watch:
                 tail._offset, tail._partial = 0, ""
             self._transcripts[path] = tail
 
-    def _transcript_event(self, kind, agent, path, now):
-        if kind == session.READ:
-            return Event("read", agent, path, now)
-        if agent.team == MAIN_TEAM:
-            return None   # the main checkout's observer reports it, as it lands
-        kind = CHANGE_KINDS[kind]
-        if kind == "create" and path in self._tracked:
-            kind = "edit"
-        return Event(kind, agent, path, now)
-
     def _main_session(self):
         """The newest Claude session at work in the main checkout, or None."""
         own = self._own_project_dir
@@ -1082,16 +1071,19 @@ class Watch:
 
     def _poll_main_checkout(self, now):
         agent = self._main_session()
+        events = []
+        for gone in [a for a, (_ag, _p, when) in self._main_sessions.items()
+                     if (agent is None or a != agent.id) and self.clock.time() - when >= MAIN_LIVE]:
+            events.append(Event("leave", self._main_sessions.pop(gone)[0], None, now))
         if now - self._last_main_obs < (SHOWN_POLL if agent else HIDDEN_POLL):
-            return []
+            return events
         self._last_main_obs = now
         try:
             changes = self._main_observer.poll()
         except subprocess.CalledProcessError:
-            return []
+            return events
         if agent is None:
-            return []   # an editor, not an agent: not drawn
-        events = []
+            return events   # an editor, not an agent: not drawn
         for kind, path in changes:
             if _is_ledger_path(path):
                 continue
