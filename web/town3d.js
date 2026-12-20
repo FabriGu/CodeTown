@@ -10,7 +10,7 @@ import { transit, stations } from "./transit.js";
 const NEEDED = ["PX_PER_UNIT", "BACKGROUND", "FACES", "GROUND", "TILE_THICKNESS", "WATER_DROP",
   "TREE", "WALLS", "ALTERNATE_SHADE", "AMBER", "ROOFS", "ROOF_PX", "FOCUS_ROOF", "GLASS",
   "WINDOW", "WEED", "FIRE", "WAREHOUSE", "ROADS", "ROAD_LIFT", "LINES", "TRANSIT", "DITHER",
-  "CAMERA", "LABEL", "SCARVES", "CLAWD", "POSES", "SCAFFOLD", "SITE", "FLAG", "LECTERN", "DROP"];
+  "CAMERA", "LABEL", "SCARVES", "CLAWD", "POSES", "SCAFFOLD", "SITE", "FLAG", "LECTERN", "DROP", "PULSE"];
 const proj = new THREE.Vector3(), goal = new THREE.Vector3(), offset = new THREE.Vector3(),
   delta = new THREE.Vector3(), world = new THREE.Vector3();
 const dropM = new THREE.Matrix4(), dropP = new THREE.Vector3(), dropS = new THREE.Vector3(),
@@ -26,7 +26,7 @@ const view = { doc: null, scene: null, townGroup: null, liveGroup: null, box: nu
   dither: null, selected: null, live: null,
   offset: 0, clawds: new Map(), scaffoldMesh: null, sitesMesh: null, flagsMesh: null,
   source: null, mode: L.AUTO, centres: null, places: null, labels: new Map(), labelsShown: 0, controls: null,
-  drops: new Map(), dropBases: new Map(), townFetchId: 0, reconnectTimer: null };
+  drops: new Map(), dropBases: new Map(), pulses: new Map(), scaffolded: new Set(), townFetchId: 0, reconnectTimer: null };
 
 const town3d = {
   ready: false, error: null, live: false,
@@ -389,7 +389,7 @@ function rebuildScaffold() {
   for (const [path, scarf] of Object.entries(view.live.scaffold)) {
     const b = buildingByPath(path);
     if (!b) continue;
-    const c = colour(LOOK.SCARVES[scarf % LOOK.SCARVES.length]);
+    const c = colour(LOOK.SCARVES[scarf % LOOK.SCARVES.length], S.brighten);
     for (const [bx, by, bz, sx, sy, sz] of L.scaffoldBoxes(b, view.doc.half_w, S, LOOK.ROOF_PX,
       LOOK.PX_PER_UNIT)) {
       boxes.add(bx, by, bz, sx, sy, sz, c);
@@ -621,6 +621,11 @@ function syncLive(tick) {
   if (all || "scaffold" in tick) {
     view.liveGroup.remove(view.scaffoldMesh);
     rebuildScaffold();
+    // A building scaffolded since the last message was just edited: flash it. Not on connect,
+    // when everything already under scaffolding arrives at once.
+    const now = new Set(Object.keys(view.live.scaffold || {}));
+    if (!all) for (const path of now) if (!view.scaffolded.has(path)) startPulse(path);
+    view.scaffolded = now;
   }
   if (all || "sites" in tick) {
     view.liveGroup.remove(view.sitesMesh);
@@ -684,6 +689,34 @@ function applyDrops(now) {
   }
 }
 
+function startPulse(path) {
+  const index = view.doc.buildings.findIndex((b) => b.path === path);
+  if (index < 0 || view.pulses.has(path)) return;
+  const parts = [];
+  for (const mesh of [view.walls, view.windows]) {
+    mesh.userData.boxes.items.forEach((b, i) => {
+      if (b.owner?.kind !== "building" || b.owner.index !== index) return;
+      const base = new THREE.Color();
+      mesh.getColorAt(i, base);
+      parts.push({ mesh, i, base });
+    });
+  }
+  view.pulses.set(path, { start: performance.now() / 1000, parts });
+}
+
+function applyPulses(now) {
+  if (!view.pulses.size) return;
+  const flash = colour(LOOK.PULSE.colour), c = new THREE.Color();
+  for (const [path, pulse] of view.pulses) {
+    const elapsed = now - pulse.start, k = L.pulseAmount(elapsed, LOOK.PULSE);
+    for (const { mesh, i, base } of pulse.parts) {
+      mesh.setColorAt(i, c.copy(base).lerp(flash, k));
+      mesh.instanceColor.needsUpdate = true;
+    }
+    if (elapsed >= LOOK.PULSE.time) view.pulses.delete(path);
+  }
+}
+
 function updateDoc(doc) {
   view.doc = doc;
   checkKinds(doc);
@@ -701,6 +734,7 @@ async function applyTownDoc(doc) {
   const keepPath = view.selected?.path ?? null;
   view.drops.clear();
   view.dropBases.clear();
+  view.pulses.clear();
   disposeTownGroup();
   fillTownGroup(doc);
   view.doc = doc;
@@ -1112,6 +1146,7 @@ function run(renderer, camera, controls) {
     burn(view.fire, now / 1000);
     const nowSec = serverNow();
     applyDrops(nowSec);
+    applyPulses(now / 1000);
     placeClawds(nowSec, camera);
     if (view.live) {
       const prev = view.mode;

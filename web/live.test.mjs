@@ -208,3 +208,12 @@ test("uncrowded keeps the most important label where two overlap", () => {
   assert.deepEqual([...L.uncrowded(boxes)].sort(), ["clawd", "clear"]);
   assert.deepEqual([...L.uncrowded(boxes, 0)].sort(), ["clawd", "clear", "touching"]);
 });
+
+test("pulseAmount starts at full strength, blinks, and is over by pulse.time", () => {
+  const pulse = { time: 2, flashes: 2, strength: 0.8 };
+  assert.equal(L.pulseAmount(0, pulse), 0.8);
+  assert.ok(L.pulseAmount(0.5, pulse) < 0.01);
+  assert.ok(L.pulseAmount(1, pulse) > 0.3);
+  assert.equal(L.pulseAmount(2, pulse), 0);
+  assert.equal(L.pulseAmount(-1, pulse), 0);
+});

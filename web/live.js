@@ -108,6 +108,14 @@ export function labelOpacity(distance, fade) {
   return 1 - (distance - fade.start) / (fade.end - fade.start);
 }
 
+// How far a building that was just edited is pushed toward the flash colour, elapsed seconds
+// after the edit: `flashes` blinks that start at full and die away by pulse.time.
+export function pulseAmount(elapsed, pulse) {
+  const u = elapsed / pulse.time;
+  if (u < 0 || u >= 1) return 0;
+  return pulse.strength * (1 - u) * (0.5 + 0.5 * Math.cos(u * pulse.flashes * 2 * Math.PI));
+}
+
 // Which labels to show when some would cover others: boxes are {key, x, y, w, h} in screen
 // pixels, most important first, and a box is dropped if it touches one already kept.
 export function uncrowded(boxes, gap = 2) {

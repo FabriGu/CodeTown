@@ -6,7 +6,8 @@ It clones SOURCE_REPO into a temporary folder (the real repository is only read 
 clone`), adds a worktree on branch team/claude/demo, serves the clone with `watch --browser`,
 and records the page while the editor changes three files in the worktree. `--editor claude`
 runs a real `claude -p` session there; `--editor script` appends a comment to each file itself,
-for quick checks. It writes OUT_BASE.mp4, OUT_BASE.gif and OUT_BASE-NN.png stills.
+for quick checks. It writes OUT_BASE.mp4, OUT_BASE.gif, five OUT_BASE-NN.png stills and an
+OUT_BASE-editN.png still as each edit lands.
 
 Needs the playwright Python package with its Chromium, and ffmpeg. Run by hand.
 """
@@ -99,12 +100,16 @@ def main(argv=None):
             if args.editor == "claude":
                 claude = claude_edits(worktree, files)
             stills = [args.seconds * k / 6 for k in range(1, 6)]
-            edited = 0
+            edited = seen = 0
             while time.monotonic() - began < args.seconds:
                 elapsed = time.monotonic() - began
                 if args.editor == "script" and edited < len(files) and elapsed >= 3 + 9 * edited:
                     script_edits(worktree, files[edited:edited + 1], 0)
                     edited += 1
+                scaffolded = page.evaluate("window.town3d.report().scaffolded")
+                if scaffolded > seen:
+                    seen = scaffolded
+                    page.screenshot(path=f"{base}-edit{seen}.png")
                 if stills and elapsed >= stills[0]:
                     page.screenshot(path=f"{base}-{6 - len(stills):02d}.png")
                     stills.pop(0)
