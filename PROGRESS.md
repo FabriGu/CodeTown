@@ -5,7 +5,7 @@
 - [x] 2. Waterfalls, lake, docks (landed with step 1, same shot)
 - [x] 3. River and bridges (Python + test) (`progress/13-river/`)
 - [x] 4. Streets, plaza, props, neighbourhoods (`progress/14-streets/`)
-- [ ] 5. Age signal (Python + test) and crumbling look
+- [x] 5. Age signal (Python + test) and crumbling look (`progress/15-age/`)
 - [ ] 6. Broken signal (Python + test) and pixel fire
 - [ ] 7. Recent-only scaffolding (Python + test) and real scaffolding
 - [ ] 8. Ambient townsfolk

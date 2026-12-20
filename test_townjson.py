@@ -200,3 +200,11 @@ class NoFileContentsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AgeTest(unittest.TestCase):
+    def test_age_stages_follow_the_thresholds(self):
+        self.assertEqual([townjson.age_stage(d) for d in (0, 29, 30, 179, 180, 364, 365, 4000)],
+                         ["fresh", "fresh", "weathered", "weathered", "old", "old",
+                          "crumbling", "crumbling"])
+

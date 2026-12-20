@@ -252,3 +252,45 @@ export function props(doc, P) {
   });
   return out;
 }
+
+// A wall colour aged by stage: desaturated toward grey and darkened. A = LOOK.AGE.
+export function agedColour(rgb, stage, A) {
+  const s = A[stage] || A.fresh, grey = (rgb[0] + rgb[1] + rgb[2]) / 3;
+  return rgb.map((v) => Math.max(0, Math.min(255, Math.round((v + (grey - v) * s.desat) * s.dark))));
+}
+
+// What age leaves on a building: cracks up its walls, moss at its foot and on its roof edge,
+// and for a crumbling one missing bricks near the top and rubble round its base. cx, cz is its
+// middle, side the tier's footprint, y0 to top the tier's height, seed anything stable for the
+// tier; foot says it stands on the ground (moss and rubble round it).
+export function weathering(cx, cz, side, top, stage, A, seed, y0 = 0, foot = true) {
+  const s = A[stage] || A.fresh, out = [], half = side / 2, tall = top - y0;
+  const r = (k) => rand(seed, k, 61);
+  for (let i = 0; i < s.cracks; i++) {
+    const h = tall * (0.25 + r(i) * 0.45), y = y0 + tall * (0.2 + r(i + 20) * 0.6);
+    const along = (r(i + 40) - 0.5) * side * 0.8, face = i % 2;
+    out.push(face ? [cx + half + 0.005, y, cz + along, 0.02, h, A.crack_width, A.crack]
+      : [cx + along, y, cz + half + 0.005, A.crack_width, h, 0.02, A.crack]);
+  }
+  for (let i = 0; i < s.moss; i++) {
+    const a = r(i + 60) * 4, edge = Math.floor(a), t = (a - edge - 0.5) * side;
+    const [dx, dz] = [[1, 0], [-1, 0], [0, 1], [0, -1]][edge];
+    const m = A.moss_size * (0.6 + r(i + 80));
+    const onRoof = !foot || i % 3 === 0;
+    out.push([cx + dx * half + (dz ? t : 0), onRoof ? top : m / 2, cz + dz * half + (dx ? t : 0),
+      m, m * (onRoof ? 0.5 : 1.4), m, A.moss[i % A.moss.length]]);
+  }
+  for (let i = 0; i < s.holes; i++) {
+    const y = y0 + tall * (0.3 + r(i + 100) * 0.65), along = (r(i + 120) - 0.5) * side * 0.85;
+    const hw = A.hole * (0.7 + r(i + 140)), face = i % 2;
+    out.push(face ? [cx + half, y, cz + along, 0.06, hw * 0.6, hw, A.hole_colour]
+      : [cx + along, y, cz + half, hw, hw * 0.6, 0.06, A.hole_colour]);
+  }
+  for (let i = 0; i < (foot ? s.rubble : 0); i++) {
+    const a = r(i + 160) * Math.PI * 2, d = half + 0.08 + r(i + 180) * 0.3;
+    const k = A.rubble_size * (0.5 + r(i + 200));
+    out.push([cx + Math.cos(a) * d, k / 2, cz + Math.sin(a) * d, k, k, k,
+      A.rubble[i % A.rubble.length]]);
+  }
+  return out;
+}

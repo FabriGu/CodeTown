@@ -132,6 +132,8 @@ class ContractTest(unittest.TestCase):
                 first = survey_files(self, a.SAMPLE).to_dict()
                 second = survey_files(self, a.SAMPLE).to_dict()
                 first.pop("repo"), second.pop("repo")
+                for m in first["modules"] + second["modules"]:
+                    m.pop("last_commit")  # when the sample repo was committed, not the sample
                 self.assertEqual(first, second)
                 self.assertTrue(any(m["lang"] == name for m in first["modules"]))
 

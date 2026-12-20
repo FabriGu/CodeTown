@@ -1,5 +1,6 @@
 import os
 import unittest
+from unittest import mock
 
 import fixture
 import untouched
@@ -33,6 +34,20 @@ class RepoTest(unittest.TestCase):
         churn = Repo(self.root).churn(days=90)
         self.assertEqual(churn["a.py"], 3)
         self.assertEqual(churn["pkg/b.py"], 1)
+
+    def test_last_touched_is_the_newest_commit_and_dirty_files_are_now(self):
+        old = {"GIT_COMMITTER_DATE": "2020-01-01T00:00:00Z", "GIT_AUTHOR_DATE": "2020-01-01T00:00:00Z"}
+        with mock.patch.dict(os.environ, old):
+            fixture.commit(self.root, {"pkg/b.py": "y = 3\n"})
+        fixture.commit(self.root, {"a.py": "x = 2\n"})
+        self.assertEqual(Repo(self.root).last_touched()["pkg/b.py"], 1577836800)
+        with open(os.path.join(self.root, "pkg", "b.py"), "w") as f:
+            f.write("y = 4\n")
+        touched = Repo(self.root).last_touched(now=123)
+        self.assertGreater(touched["a.py"], 1_700_000_000)
+        self.assertEqual(touched["pkg/b.py"], 123)
+        fixture.commit(self.root, {"pkg/b.py": "y = 4\n"})
+        self.assertGreater(Repo(self.root).last_touched()["pkg/b.py"], 1_700_000_000)
 
     def test_renames_follow_a_chain_to_the_current_path(self):
         fixture.git(self.root, "mv", "a.py", "b.py")

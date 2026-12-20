@@ -12,7 +12,7 @@ const NEEDED = ["PX_PER_UNIT", "BACKGROUND", "FACES", "GROUND", "TILE_THICKNESS"
   "TREE", "WALLS", "ALTERNATE_SHADE", "AMBER", "ROOFS", "ROOF_PX", "FOCUS_ROOF", "GLASS",
   "WINDOW", "WEED", "FIRE", "WAREHOUSE", "ROADS", "ROAD_LIFT", "LINES", "TRANSIT", "DITHER",
   "CAMERA", "LABEL", "SCARVES", "CLAWD", "POSES", "SCAFFOLD", "SITE", "FLAG", "HALL", "DROP", "PULSE",
-  "SKY", "ISLAND", "FALLS", "CLOUDS", "ROCKS", "BRIDGE", "STREETS"];
+  "SKY", "ISLAND", "FALLS", "CLOUDS", "ROCKS", "BRIDGE", "STREETS", "AGE"];
 const proj = new THREE.Vector3(), goal = new THREE.Vector3(), offset = new THREE.Vector3(),
   delta = new THREE.Vector3(), world = new THREE.Vector3();
 const dropM = new THREE.Matrix4(), dropP = new THREE.Vector3(), dropS = new THREE.Vector3(),
@@ -286,18 +286,27 @@ function buildings(doc) {
   doc.buildings.forEach((b, index) => {
     const [x, z, size] = b.lot;
     const cx = x + size / 2, cz = z + size / 2;
-    const wall = pick(LOOK.WALLS, x, z), glass = colour(LOOK.GLASS[b.glass]);
+    const stage = b.age || "fresh";
+    const wall = I.agedColour(pick(LOOK.WALLS, x, z), stage, LOOK.AGE);
+    const glass = colour(LOOK.GLASS[b.glass]);
     b.tiers.forEach((t, i) => {
       const side = t.half / doc.half_w;
-      const c = t.amber ? colour(LOOK.AMBER) : colour(wall, i % 2 ? LOOK.ALTERNATE_SHADE : 1);
+      const c = t.amber ? colour(I.agedColour(LOOK.AMBER, stage, LOOK.AGE))
+        : colour(wall, i % 2 ? LOOK.ALTERNATE_SHADE : 1);
       walls.add(cx, px(t.z0 + t.z1) / 2, cz, side, px(t.z1 - t.z0), side, c,
         { kind: "building", index, part: "tier" });
       addWindows(windows, cx, cz, side, t, glass, { kind: "building", index, part: "window" });
     });
     const top = b.tiers[b.tiers.length - 1], side = top.half / doc.half_w;
-    const roof = LOOK.ROOFS[(roofs[b.district] ?? 0) % LOOK.ROOFS.length];
+    const roof = I.agedColour(LOOK.ROOFS[(roofs[b.district] ?? 0) % LOOK.ROOFS.length], stage, LOOK.AGE);
     walls.add(cx, px(top.z1 + LOOK.ROOF_PX / 2), cz, side, px(LOOK.ROOF_PX), side, colour(roof),
       { kind: "building", index, part: "roof" });
+    b.tiers.forEach((t, i) => {
+      for (const [wx, wy, wz, sx, sy, sz, c] of I.weathering(cx, cz, t.half / doc.half_w,
+        px(t.z1), stage, LOOK.AGE, x * 131 + z * 7 + i, px(t.z0), i === 0)) {
+        walls.add(wx, wy, wz, sx, sy, sz, colour(c), { kind: "building", index, part: "age" });
+      }
+    });
     if (b.problems.includes(FIRE)) fires.push({ x: cx, y: px(top.z1 + LOOK.ROOF_PX), z: cz, side });
     if (b.problems.includes(ABANDONED)) {
       addWeeds(walls, cx, cz, b.tiers[0].half / doc.half_w, { kind: "building", index, part: "weed" });

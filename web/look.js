@@ -177,3 +177,15 @@ export const STREETS = {
     [0.16, 0.24, 0.16, [120, 74, 44]], [0.3, 0.16, 0.22, [110, 120, 96]]],
   fence: { height: 0.22, rail: 0.04, post: 0.06, colour: [236, 228, 210] },
 };
+// Age (days since a commit touched the file; Python picks the stage): walls desaturate and
+// darken, and old ones gather cracks, moss, missing bricks and rubble. Counts are per building.
+export const AGE = {
+  fresh: { desat: 0, dark: 1.05, cracks: 0, moss: 0, holes: 0, rubble: 0 },
+  weathered: { desat: 0.3, dark: 0.88, cracks: 1, moss: 3, holes: 0, rubble: 0 },
+  old: { desat: 0.6, dark: 0.7, cracks: 3, moss: 7, holes: 2, rubble: 4 },
+  crumbling: { desat: 0.8, dark: 0.55, cracks: 5, moss: 12, holes: 5, rubble: 12 },
+  crack: [40, 34, 32], crack_width: 0.05,
+  moss: [[74, 120, 52], [92, 138, 60], [62, 104, 48]], moss_size: 0.15,
+  hole: 0.18, hole_colour: [30, 26, 26],
+  rubble: [[128, 120, 112], [104, 98, 94], [150, 140, 126]], rubble_size: 0.13,
+};

@@ -6,6 +6,7 @@ runs with optional locks off so it does not even refresh its own index.
 
 import os
 import subprocess
+import time
 
 GIT_ENV = {"GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
 GIT_FLAGS = ["--no-pager", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false",
@@ -56,6 +57,25 @@ class Repo:
             if line.strip():
                 counts[line] = counts.get(line, 0) + 1
         return counts
+
+    def last_touched(self, now=None):
+        """Path -> unix time of the newest commit that touched it. A file changed but not yet
+        committed counts as touched now, so work in progress never looks old."""
+        found, when = {}, 0
+        for line in self._git("log", "--no-renames", "--name-only", "--format=%x00%ct").splitlines():
+            if line.startswith("\0"):
+                when = int(line[1:] or 0)
+            elif line.strip():
+                found.setdefault(line, when)
+        try:
+            dirty = self._git("diff", "--name-only", "HEAD").splitlines()
+        except subprocess.CalledProcessError:
+            dirty = []
+        stamp = int(time.time() if now is None else now)
+        for path in dirty:
+            if path.strip():
+                found[path] = stamp
+        return found
 
     def renames(self):
         """Old path -> the path it has now, following chains of renames to the end."""

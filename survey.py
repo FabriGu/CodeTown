@@ -70,6 +70,9 @@ class _Survey:
         for f in self.unread:
             self.model.modules[f] = Module(id=f, district=district_of(f), kind="unsurveyed",
                                            lang=self.lang_of[f], churn=churn.get(f, 0))
+        touched = self.repo.last_touched()
+        for m in self.model.modules.values():
+            m.last_commit = max((touched.get(p, 0) for p in (m.members or [m.id])), default=0)
         self.model.renames = {old: new for old, new in self.repo.renames().items()
                               if new in self.model.modules and old not in self.model.modules}
         self._connect()

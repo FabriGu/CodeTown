@@ -16,6 +16,7 @@ class Module:
     is_entry: bool = False
     parse_error: str | None = None
     churn: int = 0
+    last_commit: int = 0
     mentioned: bool = False
     tested_by: list = field(default_factory=list)
     lang: str = "python"

@@ -5,6 +5,8 @@ browser's web/look.js turns each meaning into a colour. Inspector text comes fro
 describe, the terminal Viewer's, so the two views say the same thing.
 """
 
+import time
+
 import crowd
 import drawtown
 import focus
@@ -42,8 +44,24 @@ def _inspect(describe, thing):
     return {"title": title, "facts": facts, "reasons": list(reasons)}
 
 
-def _building(b, describe, uses, users, members):
+# How old a building looks, from days since a commit last touched any of its files. A file never
+# committed (or a repo with no history for it) is fresh.
+AGES = ((365, "crumbling"), (180, "old"), (30, "weathered"))
+
+
+def age_stage(days):
+    return next((stage for limit, stage in AGES if days >= limit), "fresh")
+
+
+def _age_days(tmap, module, now):
+    m = tmap.model.modules.get(module) if tmap.model is not None else None
+    stamp = getattr(m, "last_commit", 0)
+    return max(0, int((now - stamp) // 86400)) if stamp else 0
+
+
+def _building(b, describe, uses, users, members, age_days=0):
     return {"path": b.module, "district": b.district, "lot": [b.x, b.y, b.size],
+            "age_days": age_days, "age": age_stage(age_days),
             "members": sorted(members.get(b.module, ())),
             "uses": sorted(uses.get(b.module, ())), "users": sorted(users.get(b.module, ())),
             "tiers": [{"half": t.half, "z0": t.z0, "z1": t.z1, "amber": t.amber}
@@ -83,7 +101,8 @@ def town(tmap, roads, describe, *, repo, version=1, live=False, model=None):
                        "box": list(tmap.boxes[name]) if name in tmap.boxes else None,
                        "roof": i}
                       for name, i in sorted(drawtown.roof_index(tmap).items())],
-        "buildings": [_building(b, describe, uses, users, members)
+        "buildings": [_building(b, describe, uses, users, members,
+                                _age_days(tmap, b.module, time.time()))
                       for _, b in sorted(tmap.buildings.items())],
         "sites": [{"path": p, "tile": [x, y]} for p, (x, y) in sorted(tmap.sites.items())],
         "warehouses": [{"package": w.package, "lot": [w.x, w.y, w.size],

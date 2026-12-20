@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { underside, depth, spills, banks, falls, skyColour, clouds, rocks, bridgeBoxes, props, districtOf, tileColour } from "./island.js";
+import { underside, depth, spills, banks, falls, skyColour, clouds, rocks, bridgeBoxes, props, districtOf, tileColour, agedColour, weathering } from "./island.js";
 import * as LOOK from "./look.js";
 
 const legend = { w: "water", g: "grass" };
@@ -71,4 +71,14 @@ test("a district's grass takes its tint and the plaza is stone", () => {
   assert.deepEqual(tileColour(doc, 3, 1, "grass", [100, 100, 100], P, of), [110, 100, 100]);
   assert.deepEqual(tileColour(doc, 0, 0, "grass", [100, 100, 100], P, of), [100, 100, 100]);
   assert.ok(P.plaza.includes(tileColour(doc, 5, 6, "street", [1, 1, 1], P, of)));
+});
+
+test("old buildings are greyer and darker and gather more wear than fresh ones", () => {
+  const wall = [222, 208, 182];
+  const fresh = agedColour(wall, "fresh", LOOK.AGE), old = agedColour(wall, "crumbling", LOOK.AGE);
+  assert.ok(old[0] < fresh[0] && old[0] - old[2] < fresh[0] - fresh[2]);
+  assert.equal(weathering(0, 0, 1, 3, "fresh", LOOK.AGE, 7).length, 0);
+  const worn = weathering(0, 0, 1, 3, "crumbling", LOOK.AGE, 7);
+  assert.ok(worn.length > weathering(0, 0, 1, 3, "weathered", LOOK.AGE, 7).length);
+  assert.ok(worn.every(([, y]) => y >= 0 && y <= 3.5));
 });
