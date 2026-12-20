@@ -1,0 +1,14 @@
+# Round 3 progress
+
+- [x] 0. Plan: `PLAN.md`, `PROGRESS.md`, worktree on `visual/island`
+- [ ] 1. Sky and island underside
+- [ ] 2. Waterfalls, lake, docks
+- [ ] 3. River and bridges (Python + test)
+- [ ] 4. Streets, plaza, props, neighbourhoods
+- [ ] 5. Age signal (Python + test) and crumbling look
+- [ ] 6. Broken signal (Python + test) and pixel fire
+- [ ] 7. Recent-only scaffolding (Python + test) and real scaffolding
+- [ ] 8. Ambient townsfolk
+- [ ] 9. Chunkier pixel pass
+- [ ] 10. Proof: ISLAND.png, BEFORE-AFTER-island.png, demo-island.mp4 + gif (< 4 MB)
+- [ ] 11. Report, README, push `visual/island`
