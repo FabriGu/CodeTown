@@ -112,7 +112,12 @@ export const CLAWD = {
 export const POSES = { hammer: { time: 1.5, bounces: 6, height_px: 4 },
   hop: { heights_px: [15, 8, 4], time: 0.15 }, peer: { lean_deg: 18 } };
 // Scaffolding is the team's scarf colour made brighter, so it stands out from the walls.
-export const SCAFFOLD = { pole: 0.14, rail: 0.1, rail_every_px: 6, gap: 0.08, over_px: 3, brighten: 1.3 };
+export const SCAFFOLD = { pole: 0.07, rail: 0.06, rail_every_px: 6, gap: 0.24, over_px: 3, brighten: 1.3,
+  plank: 0.04, brace: 0.04, brace_steps: 7, mast: 0.08, crane_height: 1.1, jib: 1.3, counter: 0.3,
+  cable: 0.02, drop: 0.7, hook: 0.1, worker: 0.07,
+  colours: { pole: [150, 156, 166], plank: [176, 130, 80], brace: [120, 126, 136], crane: [246, 190, 40],
+    weight: [80, 82, 90], cable: [40, 40, 44], load: [176, 130, 80], vest: [255, 128, 32],
+    skin: [232, 186, 150], hat: [255, 214, 40] } };
 // A building flashes toward colour when its first edit lands: flashes blinks over time seconds.
 export const PULSE = { colour: [255, 244, 200], time: 1.6, flashes: 3, strength: 0.85 };
 // A building edited again while already scaffolded: one short, softer blink.

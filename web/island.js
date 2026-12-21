@@ -472,3 +472,47 @@ export function parks(doc, landSet, quiet, P) {
   }
   return { ponds, boxes };
 }
+
+// ---- Real scaffolding: decks, pixel bracing, a crane and workers. ----
+
+// Boxes [x, y, z, w, h, d, part] added to the poles and rails of live.scaffoldBoxes: plank
+// decks inside the poles, zig-zag cross-bracing on the two faces the camera sees, a little
+// crane on the roof and a couple of workers on the planks. part names a colour in LOOK.SCAFFOLD.
+export function scaffoldExtras(b, halfW, S, roofPx, pxPerUnit) {
+  const [x, z, size] = b.lot, cx = x + size / 2, cz = z + size / 2;
+  const top = b.tiers[b.tiers.length - 1], side = b.tiers[0].half / halfW;
+  const hPx = top.z1 + roofPx + S.over_px, h = hPx / pxPerUnit;
+  const n = Math.max(1, Math.round(hPx / S.rail_every_px)), off = side / 2 + S.gap;
+  const span = side + 2 * S.gap, mid = side / 2 + S.gap / 2, out = [];
+  for (let i = 1; i <= n; i += 2) {
+    const y = (h * i) / n - S.rail;
+    out.push([cx, y, cz + mid, span, S.plank, S.gap, "plank"], [cx, y, cz - mid, span, S.plank, S.gap, "plank"],
+      [cx + mid, y, cz, S.gap, S.plank, span, "plank"], [cx - mid, y, cz, S.gap, S.plank, span, "plank"]);
+  }
+  for (let i = 0; i < n; i++) {
+    const y0 = (h * i) / n, y1 = (h * (i + 1)) / n, flip = i % 2 ? -1 : 1;
+    for (let k = 0; k <= S.brace_steps; k++) {
+      const t = k / S.brace_steps, along = (t - 0.5) * 2 * off * flip, y = y0 + (y1 - y0) * t;
+      out.push([cx + along, y, cz + off, S.brace, S.brace, S.brace, "brace"],
+        [cx + off, y, cz - along, S.brace, S.brace, S.brace, "brace"]);
+    }
+  }
+  // The crane: a mast on the back corner of the roof, a jib out over the front, a hook below.
+  const roof = (top.z1 + roofPx) / pxPerUnit, topSide = top.half / halfW;
+  const mx = cx - topSide / 4, mz = cz - topSide / 4, mastTop = roof + S.crane_height;
+  out.push([mx, roof + S.crane_height / 2, mz, S.mast, S.crane_height, S.mast, "crane"]);
+  out.push([mx + S.jib / 2 - S.counter, mastTop, mz, S.jib, S.mast * 0.8, S.mast * 0.8, "crane"]);
+  out.push([mx - S.counter, mastTop - S.mast, mz, S.mast * 1.6, S.mast * 1.4, S.mast * 1.6, "weight"]);
+  const hookX = mx + S.jib - S.counter - S.mast;
+  out.push([hookX, mastTop - S.drop / 2, mz, S.cable, S.drop, S.cable, "cable"]);
+  out.push([hookX, mastTop - S.drop - S.hook / 2, mz, S.hook * 1.6, S.hook, S.hook * 1.6, "load"]);
+  // Workers on the first two decks of the front face.
+  for (let k = 0; k < Math.min(2, Math.ceil(n / 2)); k++) {
+    const y = (h * (1 + 2 * k)) / n - S.rail + S.plank / 2;
+    const wx = cx + (k ? -0.25 : 0.2) * side, wz = cz + mid;
+    out.push([wx, y + S.worker * 0.8, wz, S.worker * 0.7, S.worker * 1.6, S.worker * 0.5, "vest"],
+      [wx, y + S.worker * 1.9, wz, S.worker * 0.55, S.worker * 0.55, S.worker * 0.55, "skin"],
+      [wx, y + S.worker * 2.25, wz, S.worker * 0.7, S.worker * 0.2, S.worker * 0.7, "hat"]);
+  }
+  return out;
+}

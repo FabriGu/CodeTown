@@ -141,6 +141,7 @@ class DistrictFrameTest(unittest.TestCase):
         w = _BareWatch()
         v = WatchViewer(tmap, roads, model, rows, plat, "x", "t", "/tmp", "/tmp", w,
                         zoom=DISTRICT)
+        v.live.crowd._marked_at["app/main.py"] = v.live.t   # a live edit, just now
         v.ingest(viewer.WatchSnapshot([], watch.WatchState(
             scaffolded={"app/main.py": "world"}, team_colours={"world": 0})))
         fb = v.frame(80, 40)

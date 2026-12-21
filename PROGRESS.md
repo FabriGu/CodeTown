@@ -9,7 +9,7 @@
 - [x] 6. Broken signal (Python + test) and pixel fire (`progress/16-fire/`)
 - [x] 6b. Organic island: land mask, coastline, quiet streets, parks, sites as foundations (`progress/20-organic/`)
 - [x] 6c. District cores: tallest-first from each district's middle (Python + test) (`progress/21-cores/`)
-- [ ] 7. Recent-only scaffolding (Python + test) and real scaffolding
+- [x] 7. Recent-only scaffolding (Python + test) and real scaffolding (`progress/17-scaffold/`)
 - [ ] 8. Ambient townsfolk
 - [ ] 9. Chunkier pixel pass
 - [ ] 10. Proof (after merging origin/revamp/2026-12): ISLAND.png, ISLAND-rsvpnano.png, BEFORE-AFTER-island.png, demo-island.mp4 + gif (< 4 MB)

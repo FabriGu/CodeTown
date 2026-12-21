@@ -801,3 +801,14 @@ class StandingSpotEquivalenceTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RecentScaffoldTest(unittest.TestCase):
+    def test_only_recent_live_edits_scaffold_three_per_team_newest_first(self):
+        scaffold = {m: "red" for m in "abcde"} | {"x": "blue", "old": "blue"}
+        marked = {"a": 100, "b": 200, "c": 300, "d": 400, "x": 390, "old": 50}
+        got = crowd.recent_scaffold(scaffold, marked, now=400, window=300)
+        self.assertEqual(got, {"d": "red", "c": "red", "b": "red", "x": "blue"})
+        self.assertNotIn("e", got, "a branch change no live edit touched never scaffolds")
+        self.assertEqual(crowd.recent_scaffold(scaffold, marked, now=1000, window=300), {},
+                         "it all comes down when work moves on")

@@ -524,10 +524,15 @@ function rebuildScaffold() {
   for (const [path, scarf] of Object.entries(view.live.scaffold)) {
     const b = buildingByPath(path);
     if (!b) continue;
-    const c = colour(LOOK.SCARVES[scarf % LOOK.SCARVES.length], S.brighten);
+    // Steel poles, rails in the team's colour, then wood, bracing, the crane and its workers.
+    const c = colour(LOOK.SCARVES[scarf % LOOK.SCARVES.length], S.brighten), pole = colour(S.colours.pole);
     for (const [bx, by, bz, sx, sy, sz] of L.scaffoldBoxes(b, view.doc.half_w, S, LOOK.ROOF_PX,
       LOOK.PX_PER_UNIT)) {
-      boxes.add(bx, by, bz, sx, sy, sz, c);
+      boxes.add(bx, by, bz, sx, sy, sz, sx === sz && sx === S.pole ? pole : c);
+    }
+    for (const [bx, by, bz, sx, sy, sz, part] of I.scaffoldExtras(b, view.doc.half_w, S,
+      LOOK.ROOF_PX, LOOK.PX_PER_UNIT)) {
+      boxes.add(bx, by, bz, sx, sy, sz, colour(S.colours[part]));
     }
   }
   if (boxes.items.length) {

@@ -259,7 +259,7 @@ class LiveTown:
         return tc
 
     def scaffold(self):
-        return self.crowd.effective_scaffold(self.state)
+        return self.crowd.live_scaffold(self.state, self.t)
 
     def broken(self):
         return list(self.state.broken)

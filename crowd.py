@@ -31,6 +31,24 @@ EVENT_PRIORITY = {
 }
 
 
+SCAFFOLD_FOR = 5 * 60   # scaffolding comes down this long after a building's last live edit
+SCAFFOLD_KEEP = 3       # and a team keeps it up on at most this many buildings, newest first
+
+
+def recent_scaffold(scaffold, marked_at, now, window=SCAFFOLD_FOR, keep=SCAFFOLD_KEEP):
+    """The scaffold entries (module -> team) a live edit touched within window seconds, at
+    most keep per team, most recent first. A branch's older changes never scaffold."""
+    recent = sorted((m for m in scaffold if m in marked_at and now - marked_at[m] <= window),
+                    key=lambda m: (-marked_at[m], m))
+    out, per_team = {}, {}
+    for m in recent:
+        team = scaffold[m]
+        if per_team.get(team, 0) < keep:
+            out[m] = team
+            per_team[team] = per_team.get(team, 0) + 1
+    return out
+
+
 def town_hall_tile(tmap: TownMap) -> tuple[int, int]:
     if tmap.hall:
         return tmap.hall
@@ -130,6 +148,7 @@ class Crowd:
         self._clawds: dict[str, CrowdClawd] = {}
         self._departed: set[str] = set()
         self._provisional: dict[str, str] = {}
+        self._marked_at: dict[str, float] = {}   # module -> when a live edit last touched it
         self._slots: dict[int, str] = {}
         self._free: list[int] = []
         self._standing: set[tuple[int, int]] = set()
@@ -293,6 +312,7 @@ class Crowd:
         if goal == "module":
             self.edit_counts[mod] = self.edit_counts.get(mod, 0) + 1
             self._provisional[mod] = agent.team or ""
+            self._marked_at[mod] = getattr(self, "_now", 0.0)
             if agent.worktree:
                 self._provisional_wts[mod] = agent.worktree
 
@@ -458,6 +478,10 @@ class Crowd:
             if mod in state.scaffolded:
                 out[mod] = state.scaffolded[mod]
         return out
+
+    def live_scaffold(self, state: watch.WatchState, now: float) -> dict[str, str]:
+        """Scaffolding only where work is happening now: see recent_scaffold."""
+        return recent_scaffold(self.effective_scaffold(state), self._marked_at, now)
 
     def effective_sites(self, state: watch.WatchState) -> list[str]:
         return sorted(set(state.sites) | self._site_paths)

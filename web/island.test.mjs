@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { underside, depth, spills, banks, falls, skyColour, clouds, rocks, bridgeBoxes, props, districtOf, tileColour, agedColour, weathering, land, rockUnder, coastWater, quietStreets, parks } from "./island.js";
+import { underside, depth, spills, banks, falls, skyColour, clouds, rocks, bridgeBoxes, props, districtOf, tileColour, agedColour, weathering, land, rockUnder, coastWater, quietStreets, parks, scaffoldExtras } from "./island.js";
 import * as LOOK from "./look.js";
 
 const legend = { w: "water", g: "grass" };
@@ -122,4 +122,14 @@ test("a big open patch is a park with a pond; a small one is not", () => {
   assert.ok(p.ponds.size > 0 && p.boxes.length > 0);
   const small = new Set(["0,0", "1,0"]);
   assert.equal(parks(doc, small, new Set(), LOOK.PARKS).ponds.size, 0);
+});
+
+test("scaffolding has decks, bracing, a crane above the roof and workers", () => {
+  const b = { lot: [10, 10, 2], tiers: [{ half: 12, z0: 0, z1: 24 }] };
+  const boxes = scaffoldExtras(b, 6, LOOK.SCAFFOLD, LOOK.ROOF_PX, LOOK.PX_PER_UNIT);
+  const parts = new Set(boxes.map((x) => x[6]));
+  for (const p of ["plank", "brace", "crane", "cable", "vest", "hat"]) assert.ok(parts.has(p), p);
+  for (const p of parts) assert.ok(LOOK.SCAFFOLD.colours[p], `colour for ${p}`);
+  const roof = (24 + LOOK.ROOF_PX) / LOOK.PX_PER_UNIT;
+  assert.ok(boxes.some(([, y, , , h, , p]) => p === "crane" && y + h / 2 > roof + 0.5));
 });
