@@ -203,3 +203,10 @@ export const AGE = {
   hole: 0.18, hole_colour: [30, 26, 26],
   rubble: [[128, 120, 112], [104, 98, 94], [150, 140, 126]], rubble_size: 0.13,
 };
+// Townsfolk walk the streets that serve buildings: count people, steps tiles per route,
+// speed tiles a second. Boxes are [y, width, height, part]; side moves them off the kerb line.
+export const FOLK = {
+  count: 18, steps: 40, speed: 0.55, side: 0.28, bob: 0.03,
+  shirts: [[70, 110, 180], [180, 70, 70], [80, 150, 90], [200, 170, 60], [140, 90, 160], [230, 230, 230]],
+  legs: [52, 52, 64], skin: [232, 186, 150], size: 0.12,
+};

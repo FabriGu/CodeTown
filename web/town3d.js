@@ -12,7 +12,7 @@ const NEEDED = ["PX_PER_UNIT", "BACKGROUND", "FACES", "GROUND", "TILE_THICKNESS"
   "TREE", "WALLS", "ALTERNATE_SHADE", "AMBER", "ROOFS", "ROOF_PX", "FOCUS_ROOF", "GLASS",
   "WINDOW", "WEED", "FIRE", "WAREHOUSE", "ROADS", "ROAD_LIFT", "LINES", "TRANSIT", "DITHER",
   "CAMERA", "LABEL", "SCARVES", "CLAWD", "POSES", "SCAFFOLD", "SITE", "FLAG", "HALL", "DROP", "PULSE",
-  "SKY", "ISLAND", "FALLS", "CLOUDS", "ROCKS", "BRIDGE", "STREETS", "AGE", "PARKS"];
+  "SKY", "ISLAND", "FALLS", "CLOUDS", "ROCKS", "BRIDGE", "STREETS", "AGE", "PARKS", "FOLK"];
 const proj = new THREE.Vector3(), goal = new THREE.Vector3(), offset = new THREE.Vector3(),
   delta = new THREE.Vector3(), world = new THREE.Vector3();
 const dropM = new THREE.Matrix4(), dropP = new THREE.Vector3(), dropS = new THREE.Vector3(),
@@ -25,7 +25,7 @@ const $ = (id) => document.getElementById(id);
 const px = (p) => p / LOOK.PX_PER_UNIT;
 const view = { doc: null, scene: null, townGroup: null, liveGroup: null, box: null, walls: null,
   windows: null, fire: null, warehouses: null, roadMeshes: [], strip: null, disc: null,
-  dither: null, selected: null, live: null, flow: null, staticFires: [], clouds: null, rocks: null,
+  dither: null, selected: null, live: null, flow: null, staticFires: [], folk: null, clouds: null, rocks: null,
   offset: 0, clawds: new Map(), scaffoldMesh: null, sitesMesh: null, flagsMesh: null,
   source: null, mode: L.AUTO, centres: null, places: null, home: null, labels: new Map(), labelsShown: 0, controls: null,
   drops: new Map(), dropBases: new Map(), pulses: new Map(), scaffolded: new Set(), edits: {}, townFetchId: 0, reconnectTimer: null };
@@ -53,6 +53,7 @@ town3d.report = () => ({
   live: town3d.live,
   scaffold_boxes: view.scaffoldMesh ? view.scaffoldMesh.count : 0,
   burning: town3d.burning || 0,
+  folk: view.folk ? view.folk.userData.walks.map((r) => r.length) : [],
   mode: modeString(view.mode),
   labels: view.labelsShown,
   line1: $("line1").textContent,
@@ -226,6 +227,8 @@ function islandParts(doc) {
   view.townGroup.add(addAll(new Boxes(),
     I.bridgeBoxes(doc.bridges || [], LOOK.BRIDGE)).mesh(view.box));
   view.townGroup.add(addAll(new Boxes(), I.props(doc, LOOK.STREETS)).mesh(view.box));
+  view.folk = folkMesh(doc);
+  view.townGroup.add(view.folk);
   view.flow = flowMesh(spills, fall);
   view.townGroup.add(view.flow);
   const [w, d] = doc.size;
@@ -242,7 +245,38 @@ function islandParts(doc) {
   }
 }
 
+// Townsfolk: legs, shirt and head per walker, placed every frame by walkFolk().
+function folkMesh(doc) {
+  const F = LOOK.FOLK, walks = I.folkWalks(doc, F), boxes = new Boxes();
+  walks.forEach((_, i) => {
+    boxes.add(0, 0, 0, 0, 0, 0, colour(F.legs));
+    boxes.add(0, 0, 0, 0, 0, 0, colour(F.shirts[i % F.shirts.length]));
+    boxes.add(0, 0, 0, 0, 0, 0, colour(F.skin));
+  });
+  const mesh = boxes.mesh(view.box);
+  mesh.frustumCulled = false;
+  mesh.userData.walks = walks;
+  return mesh;
+}
+
+function walkFolk(mesh, t) {
+  const F = LOOK.FOLK, u = F.size, m = new THREE.Matrix4(), q = new THREE.Quaternion();
+  const p = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  mesh.userData.walks.forEach((route, i) => {
+    const [x, z, turn] = I.folkAt(route, t + i * 7.3, F.speed * (0.8 + (i % 5) * 0.1));
+    const ox = Math.cos(turn) * F.side, oz = -Math.sin(turn) * F.side;
+    const bob = Math.abs(Math.sin(t * 9 + i)) * F.bob;
+    q.setFromAxisAngle(up, turn);
+    const parts = [[u * 1.2, u, u * 2.4, u * 0.6], [u * 3.2, u * 1.3, u * 1.8, u * 0.8], [u * 4.6, u, u, u]];
+    parts.forEach(([y, w, h, d], k) => {
+      mesh.setMatrixAt(i * 3 + k, m.compose(p.set(x + ox, y + bob, z + oz), q, s.set(w, h, d)));
+    });
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+}
+
 function drift(t) {
+  if (view.folk) walkFolk(view.folk, t);
   if (view.clouds) view.clouds.rotation.y = t * LOOK.CLOUDS.spin;
   if (view.rocks) {
     view.rocks.rotation.y = -t * LOOK.CLOUDS.spin * 0.5;
@@ -315,6 +349,7 @@ function buildings(doc) {
     walls.add(cx, px(top.z1 + LOOK.ROOF_PX / 2), cz, side, px(LOOK.ROOF_PX), side, colour(roof),
       { kind: "building", index, part: "roof" });
     b.tiers.forEach((t, i) => {
+      if (i > 0 && (stage === "fresh" || stage === "weathered")) return;   // only age goes high
       for (const [wx, wy, wz, sx, sy, sz, c] of I.weathering(cx, cz, t.half / doc.half_w,
         px(t.z1), stage, LOOK.AGE, x * 131 + z * 7 + i, px(t.z0), i === 0)) {
         walls.add(wx, wy, wz, sx, sy, sz, colour(c), { kind: "building", index, part: "age" });
@@ -442,7 +477,7 @@ function disposeTownGroup() {
   view.windows = null;
   view.fire = null;
   view.warehouses = null;
-  view.flow = view.clouds = view.rocks = null;
+  view.flow = view.clouds = view.rocks = view.folk = null;
 }
 
 function disposeClawd(group) {

@@ -516,3 +516,46 @@ export function scaffoldExtras(b, halfW, S, roofPx, pxPerUnit) {
   }
   return out;
 }
+
+// ---- Townsfolk: a few people out for a walk. Decoration, no data. ----
+
+// For each walker, a ping-pong route of street tiles from a random start: a random walk that
+// never steps back where it just came from unless it must.
+export function folkWalks(doc, F) {
+  const isle = doc.isle, kind = kindAt(doc);
+  const ok = (x, z) => {
+    const k = key(x, z), t = kind(x, z);
+    return (t === "street" || t === "avenue") && (!isle || (isle.land.has(k) && !isle.quiet.has(k)));
+  };
+  const streets = [];
+  doc.tiles.forEach((row, z) => {
+    for (let x = 0; x < row.length; x++) if (ok(x, z)) streets.push([x, z]);
+  });
+  if (!streets.length) return [];
+  const walks = [];
+  for (let i = 0; i < F.count; i++) {
+    let at = streets[Math.floor(rand(i, 0, 101) * streets.length)], prev = null;
+    const route = [at];
+    for (let s = 0; s < F.steps; s++) {
+      const next = N4.map(([dx, dz]) => [at[0] + dx, at[1] + dz]).filter(([x, z]) => ok(x, z));
+      const fresh = next.filter((n) => !prev || n[0] !== prev[0] || n[1] !== prev[1]);
+      const pickFrom = fresh.length ? fresh : next;
+      if (!pickFrom.length) break;
+      prev = at;
+      at = pickFrom[Math.floor(rand(i, s, 102) * pickFrom.length)];
+      route.push(at);
+    }
+    walks.push(route);
+  }
+  return walks;
+}
+
+// Where a walker is at time t (seconds): [x, z, facing radians], walking its route out and back.
+export function folkAt(route, t, speed) {
+  if (route.length < 2) return [route[0][0] + 0.5, route[0][1] + 0.5, 0];
+  const legs = route.length - 1, pos = (t * speed) % (2 * legs);
+  const along = pos < legs ? pos : 2 * legs - pos, i = Math.min(legs - 1, Math.floor(along));
+  const f = along - i, [ax, az] = route[i], [bx, bz] = route[i + 1];
+  const back = pos >= legs, dx = (bx - ax) * (back ? -1 : 1), dz = (bz - az) * (back ? -1 : 1);
+  return [ax + 0.5 + (bx - ax) * f, az + 0.5 + (bz - az) * f, Math.atan2(dx, dz)];
+}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { underside, depth, spills, banks, falls, skyColour, clouds, rocks, bridgeBoxes, props, districtOf, tileColour, agedColour, weathering, land, rockUnder, coastWater, quietStreets, parks, scaffoldExtras } from "./island.js";
+import { underside, depth, spills, banks, falls, skyColour, clouds, rocks, bridgeBoxes, props, districtOf, tileColour, agedColour, weathering, land, rockUnder, coastWater, quietStreets, parks, scaffoldExtras, folkWalks, folkAt } from "./island.js";
 import * as LOOK from "./look.js";
 
 const legend = { w: "water", g: "grass" };
@@ -132,4 +132,18 @@ test("scaffolding has decks, bracing, a crane above the roof and workers", () =>
   for (const p of parts) assert.ok(LOOK.SCAFFOLD.colours[p], `colour for ${p}`);
   const roof = (24 + LOOK.ROOF_PX) / LOOK.PX_PER_UNIT;
   assert.ok(boxes.some(([, y, , , h, , p]) => p === "crane" && y + h / 2 > roof + 0.5));
+});
+
+test("townsfolk walk streets out and back, never off them", () => {
+  const doc = town(["gsssg", "gsgsg", "gsssg"]);
+  const walks = folkWalks(doc, { count: 3, steps: 10 });
+  assert.equal(walks.length, 3);
+  for (const route of walks) {
+    for (const [x, z] of route) assert.equal(doc.tiles[z][x], "s");
+    for (let t = 0; t < 30; t += 0.37) {
+      const [x, z] = folkAt(route, t, 1);
+      assert.ok(route.some(([rx, rz]) => Math.abs(rx + 0.5 - x) + Math.abs(rz + 0.5 - z) <= 1 + 1e-9));
+    }
+  }
+  assert.deepEqual(folkWalks(town(["ggg"]), { count: 2, steps: 5 }), []);
 });
