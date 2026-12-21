@@ -109,6 +109,14 @@ class TownDocumentTest(unittest.TestCase):
             self.assertEqual(docs[package]["lot"], [w.x, w.y, w.size])
             self.assertEqual(docs[package]["inspect"]["title"], self.viewer.describe(w)[0])
 
+    def test_warehouses_send_their_facing_and_user_count(self):
+        docs = {d["package"]: d for d in self.doc["warehouses"]}
+        for package, w in self.tmap.warehouses.items():
+            facing = docs[package]["facing"]
+            self.assertEqual(facing, list(w.facing))
+            self.assertTrue(all(type(v) is int for v in facing) and len(facing) == 2)
+            self.assertEqual(docs[package]["users"], len(w.users))
+
     def test_every_import_and_package_use_is_a_road_always_drawn(self):
         net = self.roads.network()
         self.assertEqual(self.doc["roads"],

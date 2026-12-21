@@ -106,6 +106,7 @@ def town(tmap, roads, describe, *, repo, version=1, live=False, model=None):
                       for _, b in sorted(tmap.buildings.items())],
         "sites": [{"path": p, "tile": [x, y]} for p, (x, y) in sorted(tmap.sites.items())],
         "warehouses": [{"package": w.package, "lot": [w.x, w.y, w.size],
+                        "facing": list(w.facing), "users": len(w.users),
                         "inspect": _inspect(describe, w)}
                        for _, w in sorted(tmap.warehouses.items())],
         "roads": network(roads),
