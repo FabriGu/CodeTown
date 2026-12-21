@@ -1,8 +1,9 @@
 """Close-up PNGs of a town's ports (warehouses), the same camera every run, for before/after.
 
-    python3 scripts/portshot.py REPO OUT_DIR [--count 3] [--distance 9] [--wait 2]
+    python3 scripts/portshot.py REPO OUT_DIR [--count 3] [--index 0,5] [--distance 9] [--wait 2]
 
-Writes OUT_DIR/<repo>-port<i>-<package>.png and OUT_DIR/<repo>-ports-wide.png. Needs playwright,
+--index shoots the ports at those positions instead of the first --count. Every port is listed
+with its facing and whether it is wet (has a slip) or dry. Writes OUT_DIR/<repo>-port<i>-<package>.png and OUT_DIR/<repo>-ports-wide.png. Needs playwright,
 like shoot.py; only reads REPO.
 """
 
@@ -21,6 +22,7 @@ def main(argv=None):
     parser.add_argument("repo")
     parser.add_argument("out_dir")
     parser.add_argument("--count", type=int, default=3)
+    parser.add_argument("--index", default="", help="comma-separated port positions to shoot")
     parser.add_argument("--distance", type=float, default=9.0)
     parser.add_argument("--wait", type=float, default=2.0)
     args = parser.parse_args(argv)
@@ -39,7 +41,13 @@ def main(argv=None):
                 lots = page.evaluate("window.town3d.warehouseLots()")
                 if not lots:
                     raise SystemExit(f"{name} has no ports to shoot")
-                for i, w in enumerate(lots[:args.count]):
+                for i, w in enumerate(lots):
+                    print(f"port{i} {w['package']} lot={w['lot']} facing={w['facing']} "
+                          f"{'wet' if w['wet'] else 'dry'}")
+                picks = ([int(i) for i in args.index.split(",")] if args.index
+                         else range(min(args.count, len(lots))))
+                for i in picks:
+                    w = lots[i]
                     x, z, size = w["lot"]
                     page.evaluate(f"window.town3d.aim({x + size / 2}, {z + size / 2}, "
                                   f"{args.distance})")

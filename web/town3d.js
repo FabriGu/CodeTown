@@ -371,7 +371,7 @@ function warehouses(doc) {
   const boxes = new Boxes();
   doc.warehouses.forEach((w, index) => {
     const facing = I.portSide(doc, w);
-    const how = { wet: I.portWet(doc, w, doc.isle.coast), users: w.users,
+    const how = { wet: I.portWet(doc, w, doc.isle.coast, LOOK.WAREHOUSE), users: w.users,
       seed: I.nameSeed(w.package) };
     for (const [x, y, z, sx, sy, sz, c, part] of
       I.portBoxes(w.lot, facing, LOOK.WAREHOUSE, -LOOK.WATER_DROP, how)) {
@@ -1475,7 +1475,9 @@ async function start() {
       z + d * Math.sin(p) * Math.cos(a));
     controls.update();
   };
-  town3d.warehouseLots = () => (view.doc?.warehouses || []).map((w) => ({ package: w.package, lot: w.lot }));
+  town3d.warehouseLots = () => (view.doc?.warehouses || []).map((w) => ({ package: w.package,
+    lot: w.lot, facing: I.portSide(view.doc, w), wet: I.portWet(view.doc, w, view.doc.isle.coast,
+      LOOK.WAREHOUSE) }));
   window.addEventListener("resize", () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();

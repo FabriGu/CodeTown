@@ -594,15 +594,22 @@ function portPoint([x, z, size], [fx, fz], u, d) {
 }
 
 // Whether port w gets a water slip: not when the strip just outside its lot, on the side away
-// from the road, holds a waterfall's spill or a bank (coast = coastWater's answer), so no slip
-// opens at a fall's lip. Without a coast every port is wet.
-export function portWet(doc, w, coast) {
+// from the road, holds a waterfall's spill or a bank, nor when a spill sits at either end of
+// its slip rows (a rim port's slip runs along the rim), so no slip opens at a fall's lip.
+// coast is coastWater's answer, P = LOOK.WAREHOUSE. Without a coast every port is wet.
+export function portWet(doc, w, coast, P) {
   if (!coast) return true;
-  const [x, z, size] = w.lot, [fx, fz] = portSide(doc, w);
+  const [x, z, size] = w.lot, f = portSide(doc, w), [fx, fz] = f;
   const spilling = new Set(coast.spills.map(([sx, sz]) => key(sx, sz)));
   for (let i = 0; i < size; i++) {
     const t = fx ? key(fx > 0 ? x - 1 : x + size, z + i) : key(x + i, fz > 0 ? z - 1 : z + size);
     if (spilling.has(t) || coast.banks.has(t)) return false;
+  }
+  for (let d = 0; d < P.slip; d++) {
+    for (const u of [-0.5, size + 0.5]) {
+      const [tx, tz] = portPoint(w.lot, f, u, d + 0.5);
+      if (spilling.has(key(Math.floor(tx), Math.floor(tz)))) return false;
+    }
   }
   return true;
 }
@@ -611,7 +618,7 @@ export function portWet(doc, w, coast) {
 export function portSlips(doc, P, coast) {
   const out = new Set();
   for (const w of doc.warehouses || []) {
-    if (!portWet(doc, w, coast)) continue;
+    if (!portWet(doc, w, coast, P)) continue;
     const lot = w.lot, f = portSide(doc, w);
     for (let d = 0; d < P.slip; d++) {
       for (let u = 0; u < lot[2]; u++) {

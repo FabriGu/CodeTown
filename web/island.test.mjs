@@ -238,18 +238,25 @@ test("a port backing onto a bank or a waterfall keeps a dry landing, no slip", (
   const top = harbour(["wwwww", "wwwww", "wddww", "wddww", "qqqqq"], [1, 2, 2]);
   const w = top.warehouses[0], P = LOOK.WAREHOUSE;
   const open = { spills: [[0, 0, 0, -1]], banks: new Set(["4,1"]) };
-  assert.equal(portWet(top, w, open), true);
+  assert.equal(portWet(top, w, open, P), true);
   assert.deepEqual([...portSlips(top, P, open)].sort(), ["1,2", "2,2"]);
   const fall = { spills: [[2, 1, 0, -1]], banks: new Set() };
   const bank = { spills: [], banks: new Set(["1,1"]) };
   for (const coast of [fall, bank]) {
-    assert.equal(portWet(top, w, coast), false);
+    assert.equal(portWet(top, w, coast, P), false);
     assert.deepEqual([...portSlips(top, P, coast)], []);
   }
   // The back strip is outside the lot on the side away from the road: here x = 3 for a port facing -x.
   const left = harbour(["ggwg", "gddw", "gddw", "ggwg"], [1, 1, 2]);
   const lw = { ...left.warehouses[0], facing: [-1, 0] };
-  assert.equal(portWet(left, lw, { spills: [], banks: new Set(["3,2"]) }), false);
-  assert.equal(portWet(left, lw, { spills: [], banks: new Set(["0,2", "2,0"]) }), true);
-  assert.equal(portWet(top, w), true, "no coast known: wet");
+  assert.equal(portWet(left, lw, { spills: [], banks: new Set(["3,2"]) }, P), false);
+  assert.equal(portWet(left, lw, { spills: [], banks: new Set(["0,2", "2,0"]) }, P), true);
+  assert.equal(portWet(top, w, undefined, P), true, "no coast known: wet");
+  // A rim port backs onto the sky: its slip row runs along the rim, so a fall at either end of
+  // that row would open at the slip's lip; a bank there is fine.
+  const rim = harbour(["wggg", "ddag", "ddag", "wggg"], [0, 1, 2]);
+  const rw = { ...rim.warehouses[0], facing: [1, 0] };
+  assert.equal(portWet(rim, rw, { spills: [[0, 0, -1, 0]], banks: new Set(["0,3"]) }, P), false);
+  assert.equal(portWet(rim, rw, { spills: [[0, 3, -1, 0]], banks: new Set() }, P), false);
+  assert.equal(portWet(rim, rw, { spills: [[1, 0, 0, -1]], banks: new Set(["0,0", "0,3"]) }, P), true);
 });
