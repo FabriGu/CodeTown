@@ -60,6 +60,15 @@ python3 scripts/demo.py REPO OUT_BASE [--editor script]
 - A quiet worktree is polled every 10 s (`watch.HIDDEN_POLL`) unless its own Claude transcript
   names an edit, which wakes it for the next 1 s poll. Measure with `scripts/latency.py REPO`.
 - Walks to a changed building take at most `crowd.WALK_BUDGET` (1.5 s): a far one is a run.
+- AVOID `conductor open` from a non-orchestrator tab: it refuses. `conductor delegate` only
+  targets a known project folder, and a new scratch clone stops on Claude's "trust this
+  folder?" prompt, which an agent may not answer. For the demo, run `scripts/demo.py
+  --editor external --tmp <folder inside a project>` and have an orchestrator open the tab
+  (2026-12-21).
+- A `.survey/plat.json` saved before district cores (round 3) keeps its old order; delete it
+  to repack.
+- The island's look (land mask, falls, rock, parks, folk) is browser only, in `web/island.js`
+  with its tests; age, fire and scaffold choice are Python (`townjson`, `watch`, `crowd`).
 - `python3 -m unittest` prints a BrokenPipeError traceback and two "wrote ...png" lines and
   still ends `OK`; that is normal.
 
