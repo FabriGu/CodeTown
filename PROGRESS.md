@@ -11,6 +11,6 @@
 - [x] 6c. District cores: tallest-first from each district's middle (Python + test) (`progress/21-cores/`)
 - [x] 7. Recent-only scaffolding (Python + test) and real scaffolding (`progress/17-scaffold/`)
 - [x] 8. Ambient townsfolk (`progress/18-folk/`)
-- [ ] 9. Chunkier pixel pass
+- [x] 9. Chunkier pixel pass (`progress/19-pixel/`)
 - [ ] 10. Proof (after merging origin/revamp/2026-12): ISLAND.png, ISLAND-rsvpnano.png, BEFORE-AFTER-island.png, demo-island.mp4 + gif (< 4 MB)
 - [ ] 11. Report, README, push `visual/island`

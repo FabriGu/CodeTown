@@ -62,7 +62,7 @@ export const TRANSIT = {
 };
 // The finished picture goes through an ordered dither on a coarse grid, like the terminal
 // town's half-block pixels. pixel is in CSS pixels; levels is shades per colour channel.
-export const DITHER = { pixel: 1, levels: 32, strength: 1 };
+export const DITHER = { pixel: 2, levels: 20, strength: 1 };
 
 // Distances are in tiles; max is a multiple of the town's longer side. The first frame stands
 // as near as keeps everything built inside frame: [half the width, [bottom, top]] of the screen,
