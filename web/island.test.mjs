@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { underside, depth, spills, banks, falls, skyColour, clouds, rocks, bridgeBoxes, props, districtOf, tileColour, agedColour, weathering, land, rockUnder, coastWater, quietStreets, parks, scaffoldExtras, folkWalks, folkAt, portFacing, portSlips, portBoxes } from "./island.js";
+import { underside, depth, spills, banks, falls, skyColour, clouds, rocks, bridgeBoxes, props, districtOf, tileColour, agedColour, weathering, land, rockUnder, coastWater, quietStreets, parks, scaffoldExtras, folkWalks, folkAt, portFacing, portSide, portSlips, portBoxes } from "./island.js";
 import * as LOOK from "./look.js";
 
 const legend = { w: "water", g: "grass" };
@@ -183,4 +183,15 @@ test("a port's boxes stay on its lot, sit on the water, and turn with its facing
   }
   const big = portBoxes([0, 0, 4], [0, 1], P, water);
   assert.ok(big.every(([x, , z, w, , d]) => x + w / 2 <= 4 + eps && z + d / 2 <= 4 + eps));
+});
+
+test("a port faces where Python says, and old town.json files fall back to its tiles", () => {
+  const left = harbour(["wwaa", "ddag", "ddag", "wwag"], [0, 1, 2]);
+  assert.deepEqual(portSide(left, left.warehouses[0]), [1, 0]);
+  assert.deepEqual(portSide(left, { ...left.warehouses[0], facing: [0, -1] }), [0, -1]);
+  for (const bad of [[0, 0], [1, 1], [2, 0], "x", [1]]) {
+    assert.deepEqual(portSide(left, { ...left.warehouses[0], facing: bad }), [1, 0], `${bad}`);
+  }
+  const sent = { ...left, warehouses: [{ package: "pkg", lot: [0, 1, 2], facing: [-1, 0] }] };
+  assert.deepEqual([...portSlips(sent, LOOK.WAREHOUSE)].sort(), ["1,1", "1,2"]);
 });

@@ -578,6 +578,14 @@ export function portFacing(doc, [x, z, size]) {
   return best;
 }
 
+// Which way port w faces: the [dx, dz] Python sent (w.facing), or for an older town.json
+// without one, portFacing's guess from the tiles.
+export function portSide(doc, w) {
+  const f = w.facing;
+  const ok = Array.isArray(f) && N4.some(([dx, dz]) => f[0] === dx && f[1] === dz);
+  return ok ? [f[0], f[1]] : portFacing(doc, w.lot);
+}
+
 // Grid position of a port's local point: d from the lot's water edge toward its road edge, u
 // across it toward +x or +z. Returns [x, z].
 function portPoint([x, z, size], [fx, fz], u, d) {
@@ -589,7 +597,7 @@ function portPoint([x, z, size], [fx, fz], u, d) {
 export function portSlips(doc, P) {
   const out = new Set();
   for (const w of doc.warehouses || []) {
-    const lot = w.lot, f = portFacing(doc, lot);
+    const lot = w.lot, f = portSide(doc, w);
     for (let d = 0; d < P.slip; d++) {
       for (let u = 0; u < lot[2]; u++) {
         const [x, z] = portPoint(lot, f, u + 0.5, d + 0.5);

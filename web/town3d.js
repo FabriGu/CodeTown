@@ -368,7 +368,7 @@ function buildings(doc) {
 function warehouses(doc) {
   const boxes = new Boxes();
   doc.warehouses.forEach((w, index) => {
-    const facing = I.portFacing(doc, w.lot);
+    const facing = I.portSide(doc, w);
     for (const [x, y, z, sx, sy, sz, c, part] of
       I.portBoxes(w.lot, facing, LOOK.WAREHOUSE, -LOOK.WATER_DROP)) {
       boxes.add(x, y, z, sx, sy, sz, colour(c), { kind: "warehouse", index, part });
