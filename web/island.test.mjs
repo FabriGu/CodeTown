@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { underside, depth, spills, banks, falls, skyColour, clouds, rocks, bridgeBoxes, props, districtOf, tileColour, agedColour, weathering, land, rockUnder, coastWater, quietStreets, parks, scaffoldExtras, folkWalks, folkAt, portFacing, portSide, portWet, portSlips, portBoxes, nameSeed } from "./island.js";
+import { underside, depth, spills, banks, falls, skyColour, clouds, rocks, bridgeBoxes, props, districtOf, tileColour, agedColour, weathering, land, rockUnder, coastWater, quietStreets, parks, scaffoldExtras, folkWalks, folkAt, portFacing, portSide, portWet, portSlips, portRows, portBoxes, nameSeed } from "./island.js";
 import * as LOOK from "./look.js";
 
 const legend = { w: "water", g: "grass" };
@@ -195,6 +195,20 @@ test("a port's boxes stay on its lot, sit on the water, and turn with its facing
       }
     }
   }
+});
+
+test("a port's slip scales with its lot, and everything below the deck sits over the slip", () => {
+  const P = LOOK.WAREHOUSE, water = -LOOK.WATER_DROP, eps = 1e-9;
+  for (const size of [2, 4]) {
+    const rows = portRows([0, 0, size], P);
+    assert.equal(rows, P.slip * size / P.lot);
+    // Facing +z: the water edge is the lot's low-z side, so a box's far edge is z + depth / 2.
+    for (const [, y, z, , h, d, , part] of portBoxes([4, 6, size], [0, 1], P, water, { wet: true })) {
+      if (y - h / 2 < -eps) assert.ok(z + d / 2 <= 6 + rows + eps, `${part} under the deck, size ${size}`);
+    }
+  }
+  const big = harbour(["wwwwww", "wwwwww", "wddddw", "wddddw", "wddddw", "wddddw", "qqqqqq"], [1, 2, 4]);
+  assert.deepEqual([...portSlips(big, P)].sort(), ["1,2", "1,3", "2,2", "2,3", "3,2", "3,3", "4,2", "4,3"]);
 });
 
 test("a port's crates count its users, its cargo colour comes from its name, its ridge is dark", () => {

@@ -43,7 +43,7 @@ export const FIRE = {
 
 // A port (warehouse) is a boathouse on its lot. Units are tiles for a lot of `lot`, scaled to
 // bigger lots across (not up); d runs from the water edge (0) to the road edge (lot), u across it. The first
-// `slip` rows are water when the port is wet. Each part is [pick, colour, u0, u1, y0, y1, d0, d1,
+// `slip` rows (scaled with the lot) are water when the port is wet. Each part is [pick, colour, u0, u1, y0, y1, d0, d1,
 // when?]: y0 "water" sits in the water (on the deck when dry), when "wet" or "dry" keeps the box
 // to that kind of port. crates are slots for 1 to 4 crates (more users, more crates), cargo_slot
 // holds one container in a cargo colour picked by the package's name. top is the highest box.

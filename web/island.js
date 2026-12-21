@@ -597,6 +597,11 @@ function portPoint([x, z, size], [fx, fz], u, d) {
 // from the road, holds a waterfall's spill or a bank, nor when a spill sits at either end of
 // its slip rows (a rim port's slip runs along the rim), so no slip opens at a fall's lip.
 // coast is coastWater's answer, P = LOOK.WAREHOUSE. Without a coast every port is wet.
+// How many rows of a port's lot are slip: P.slip on a lot of P.lot, scaled with the lot.
+export function portRows(lot, P) {
+  return Math.round(P.slip * lot[2] / P.lot);
+}
+
 export function portWet(doc, w, coast, P) {
   if (!coast) return true;
   const [x, z, size] = w.lot, f = portSide(doc, w), [fx, fz] = f;
@@ -605,7 +610,7 @@ export function portWet(doc, w, coast, P) {
     const t = fx ? key(fx > 0 ? x - 1 : x + size, z + i) : key(x + i, fz > 0 ? z - 1 : z + size);
     if (spilling.has(t) || coast.banks.has(t)) return false;
   }
-  for (let d = 0; d < P.slip; d++) {
+  for (let d = 0; d < portRows(w.lot, P); d++) {
     for (const u of [-0.5, size + 0.5]) {
       const [tx, tz] = portPoint(w.lot, f, u, d + 0.5);
       if (spilling.has(key(Math.floor(tx), Math.floor(tz)))) return false;
@@ -614,13 +619,13 @@ export function portWet(doc, w, coast, P) {
   return true;
 }
 
-// The tiles of each wet port drawn as water: P.slip rows on its water side. A Set of "x,z".
+// The tiles of each wet port drawn as water: portRows rows on its water side. A Set of "x,z".
 export function portSlips(doc, P, coast) {
   const out = new Set();
   for (const w of doc.warehouses || []) {
     if (!portWet(doc, w, coast, P)) continue;
     const lot = w.lot, f = portSide(doc, w);
-    for (let d = 0; d < P.slip; d++) {
+    for (let d = 0; d < portRows(lot, P); d++) {
       for (let u = 0; u < lot[2]; u++) {
         const [x, z] = portPoint(lot, f, u + 0.5, d + 0.5);
         out.add(key(Math.floor(x), Math.floor(z)));
