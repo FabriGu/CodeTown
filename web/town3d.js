@@ -133,7 +133,7 @@ function ground(doc) {
       const at = `${x},${z}`;
       if (!isle.land.has(at)) continue;
       const isBank = bank.has(at);
-      const kind = bridge.has(at) || isle.park.ponds.has(at) ? "water"
+      const kind = bridge.has(at) || isle.park.ponds.has(at) || isle.slips.has(at) ? "water"
         : isle.quiet.has(at) ? "grass" : doc.legend[row[x]];
       const top = kind === "water" && !isBank ? -LOOK.WATER_DROP : 0;
       const k = 1 - 0.03 * ((x * 7 + z * 13) % 3);
@@ -215,7 +215,8 @@ function islandMask(doc) {
   doc.treeSet = new Set(doc.trees.map(([x, z]) => `${x},${z}`));
   const landSet = I.land(doc, LOOK.ISLAND), quiet = I.quietStreets(doc, LOOK.STREETS);
   doc.isle = { land: landSet, quiet, coast: I.coastWater(doc, landSet, LOOK.FALLS),
-    park: I.parks(doc, landSet, quiet, LOOK.PARKS), depth: I.rockDepth(landSet, LOOK.ISLAND) };
+    park: I.parks(doc, landSet, quiet, LOOK.PARKS), depth: I.rockDepth(landSet, LOOK.ISLAND),
+    slips: I.portSlips(doc, LOOK.WAREHOUSE) };
 }
 
 function islandParts(doc) {
@@ -363,15 +364,15 @@ function buildings(doc) {
   return { walls, windows, fires };
 }
 
+// Each port as a little harbour (island.js portBoxes); every box picks as its warehouse.
 function warehouses(doc) {
-  const W = LOOK.WAREHOUSE, boxes = new Boxes();
+  const boxes = new Boxes();
   doc.warehouses.forEach((w, index) => {
-    const [x, z, size] = w.lot;
-    const side = size * W.footprint, h = px(W.height_px);
-    const owner = { kind: "warehouse", index, part: "warehouse" };
-    boxes.add(x + size / 2, h / 2, z + size / 2, side, h, side, colour(W.wall), owner);
-    boxes.add(x + size / 2, h + px(LOOK.ROOF_PX) / 2, z + size / 2, side, px(LOOK.ROOF_PX), side,
-      colour(W.roof), owner);
+    const facing = I.portFacing(doc, w.lot);
+    for (const [x, y, z, sx, sy, sz, c, part] of
+      I.portBoxes(w.lot, facing, LOOK.WAREHOUSE, -LOOK.WATER_DROP)) {
+      boxes.add(x, y, z, sx, sy, sz, colour(c), { kind: "warehouse", index, part });
+    }
   });
   return boxes;
 }
@@ -1161,7 +1162,7 @@ function townBounds(doc) {
     box.expandByPoint(world.set(x + size, top, z + size));
   };
   for (const b of doc.buildings) grow(b.lot, px(b.tiers[b.tiers.length - 1].z1 + LOOK.ROOF_PX));
-  for (const w of doc.warehouses) grow(w.lot, px(LOOK.WAREHOUSE.height_px));
+  for (const w of doc.warehouses) grow(w.lot, LOOK.WAREHOUSE.top);
   if (doc.hall) grow([doc.hall[0], doc.hall[1], 1], LOOK.HALL.height);
   if (box.isEmpty()) grow([0, 0, Math.max(...doc.size)], 0);
   // The island is the picture too: its land and the top of the rock below it stay in frame.

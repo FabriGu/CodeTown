@@ -41,7 +41,65 @@ export const FIRE = {
   cubes: 48, size: 0.3, speed: 0.9, flicker: 8, flame_rise: 1.6, smoke_rise: 5, min_side: 0.9,
 };
 
-export const WAREHOUSE = { wall: [122, 136, 152], roof: [86, 92, 104], height_px: 9, footprint: 0.9 };
+// A port (outside package) is a little harbour on its 2x2 dock: a red timber boathouse on
+// piles, half over a water slip and half on a planked landing, with a sailboat moored in the
+// slip, a pier along it and a beacon at the pier's end. Each part is [part, colour, u0, u1, y0,
+// y1, d0, d1] in tiles: d runs from the lot's water edge (0) to its road edge (lot size), u
+// across it (the slip is on the side toward +x or +z). y0 "water" means the water's surface.
+// slip is how many tile rows on the water side are drawn as water. top is the tallest part. The
+// parts are laid out for a lot `lot` tiles across; a lot of another size scales them across.
+export const WAREHOUSE = {
+  lot: 2, slip: 1, top: 1.16,
+  colours: {
+    wall: [178, 74, 54], trim: [238, 228, 208], roof: [78, 84, 98], ridge: [58, 62, 74], floor: [120, 84, 54],
+    pile: [92, 64, 42], plank: [172, 128, 82], plank2: [152, 110, 70], opening: [40, 44, 60],
+    door: [100, 62, 40], lit: [240, 212, 140], hull: [238, 234, 224], inner: [140, 98, 60],
+    sail: [250, 246, 236], mast: [112, 78, 48], beacon: [255, 226, 140], cap: [214, 62, 44],
+    crate: [176, 132, 80], barrel: [122, 82, 50],
+  },
+  parts: [
+    // piles: four in the water, two on the landing
+    ["pile", "pile", 0.10, 0.18, "water", 0.14, 0.08, 0.16],
+    ["pile", "pile", 1.08, 1.16, "water", 0.14, 0.08, 0.16],
+    ["pile", "pile", 0.10, 0.18, "water", 0.14, 0.88, 0.96],
+    ["pile", "pile", 1.08, 1.16, "water", 0.14, 0.88, 0.96],
+    ["pile", "pile", 0.10, 0.18, 0, 0.14, 1.24, 1.32],
+    ["pile", "pile", 1.08, 1.16, 0, 0.14, 1.24, 1.32],
+    // the boathouse: floor, walls, a stepped gable roof with its ridge toward the water
+    ["floor", "floor", 0.06, 1.20, 0.14, 0.20, 0.04, 1.36],
+    ["wall", "wall", 0.14, 1.12, 0.20, 0.80, 0.12, 1.30],
+    ["roof", "roof", 0.02, 1.24, 0.80, 0.90, 0.04, 1.38],
+    ["roof", "roof", 0.20, 1.06, 0.90, 1.00, 0.04, 1.38],
+    ["roof", "roof", 0.38, 0.88, 1.00, 1.10, 0.04, 1.38],
+    ["roof", "ridge", 0.55, 0.71, 1.10, 1.16, 0.02, 1.40],
+    ["door", "opening", 0.34, 0.92, 0.20, 0.62, 0.10, 0.13],
+    ["door", "trim", 0.30, 0.96, 0.62, 0.68, 0.09, 0.13],
+    ["door", "door", 0.50, 0.76, 0.20, 0.56, 1.29, 1.32],
+    ["window", "lit", 1.12, 1.14, 0.44, 0.62, 0.52, 0.74],
+    ["window", "lit", 0.12, 0.14, 0.44, 0.62, 0.52, 0.74],
+    // the landing: planks across the road-side row, crates and a barrel by the slip
+    ["deck", "plank", 0, 2, 0, 0.04, 1.02, 1.24],
+    ["deck", "plank2", 0, 2, 0, 0.04, 1.27, 1.49],
+    ["deck", "plank", 0, 2, 0, 0.04, 1.52, 1.74],
+    ["deck", "plank2", 0, 2, 0, 0.04, 1.77, 1.99],
+    ["crate", "crate", 1.30, 1.54, 0.04, 0.26, 1.50, 1.74],
+    ["crate", "barrel", 1.62, 1.80, 0.04, 0.24, 1.56, 1.74],
+    // the pier along the far side of the slip, on two piles, with a beacon at its end
+    ["pier", "plank", 1.76, 1.98, 0.02, 0.07, 0.02, 1.02],
+    ["pile", "pile", 1.83, 1.91, "water", 0.02, 0.06, 0.14],
+    ["pile", "pile", 1.83, 1.91, "water", 0.02, 0.52, 0.60],
+    ["beacon", "trim", 1.845, 1.895, 0.07, 0.66, 0.075, 0.125],
+    ["beacon", "beacon", 1.815, 1.925, 0.66, 0.77, 0.045, 0.155],
+    ["beacon", "cap", 1.805, 1.935, 0.77, 0.80, 0.035, 0.165],
+    // a sailboat moored in the slip, bow to the open water
+    ["boat", "hull", 1.32, 1.60, -0.15, -0.04, 0.16, 0.86],
+    ["boat", "hull", 1.38, 1.54, -0.13, -0.04, 0.08, 0.16],
+    ["boat", "inner", 1.36, 1.56, -0.04, -0.03, 0.22, 0.80],
+    ["boat", "mast", 1.44, 1.48, -0.03, 0.62, 0.42, 0.46],
+    ["boat", "sail", 1.45, 1.47, 0.06, 0.34, 0.47, 0.80],
+    ["boat", "sail", 1.45, 1.47, 0.34, 0.58, 0.47, 0.66],
+  ],
+};
 
 export const ROADS = {
   road: [82, 84, 96], highway: [58, 60, 70], uses: [80, 168, 255], "used by": [236, 96, 196],

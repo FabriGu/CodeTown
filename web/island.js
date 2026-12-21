@@ -559,3 +559,56 @@ export function folkAt(route, t, speed) {
   const back = pos >= legs, dx = (bx - ax) * (back ? -1 : 1), dz = (bz - az) * (back ? -1 : 1);
   return [ax + 0.5 + (bx - ax) * f, az + 0.5 + (bz - az) * f, Math.atan2(dx, dz)];
 }
+
+// Which way a port (warehouse) faces: toward the side of its lot [x, z, size] whose outside
+// strip is walkable (the quay or avenue its roads arrive on). Its back is the open water or
+// the sky. [dx, dz]; [0, 1] when no side is walkable.
+export function portFacing(doc, [x, z, size]) {
+  const kind = kindAt(doc);
+  let best = [0, 1], most = 0;
+  for (const [dx, dz] of N4) {
+    let walk = 0;
+    for (let i = 0; i < size; i++) {
+      const tx = dx > 0 ? x + size : dx < 0 ? x - 1 : x + i;
+      const tz = dz > 0 ? z + size : dz < 0 ? z - 1 : z + i;
+      if (WALK.has(kind(tx, tz))) walk++;
+    }
+    if (walk > most) [best, most] = [[dx, dz], walk];
+  }
+  return best;
+}
+
+// Grid position of a port's local point: d from the lot's water edge toward its road edge, u
+// across it toward +x or +z. Returns [x, z].
+function portPoint([x, z, size], [fx, fz], u, d) {
+  const along = (lo, f) => (f > 0 ? lo + d : lo + size - d);
+  return fx ? [along(x, fx), z + u] : [x + u, along(z, fz)];
+}
+
+// The tiles of each port drawn as water: P.slip rows on its water side. A Set of "x,z".
+export function portSlips(doc, P) {
+  const out = new Set();
+  for (const w of doc.warehouses || []) {
+    const lot = w.lot, f = portFacing(doc, lot);
+    for (let d = 0; d < P.slip; d++) {
+      for (let u = 0; u < lot[2]; u++) {
+        const [x, z] = portPoint(lot, f, u + 0.5, d + 0.5);
+        out.add(key(Math.floor(x), Math.floor(z)));
+      }
+    }
+  }
+  return out;
+}
+
+// A port's boxes [x, y, z, width, height, depth, rgb, part] on lot [x, z, size] facing
+// [dx, dz], from P = LOOK.WAREHOUSE. water is the water's surface height.
+export function portBoxes(lot, facing, P, water) {
+  const k = lot[2] / P.lot;
+  return P.parts.map(([part, c, u0, u1, y0, y1, d0, d1]) => {
+    const bottom = y0 === "water" ? water : y0;
+    const [ax, az] = portPoint(lot, facing, u0 * k, d0 * k);
+    const [bx, bz] = portPoint(lot, facing, u1 * k, d1 * k);
+    return [(ax + bx) / 2, (bottom + y1) / 2, (az + bz) / 2, Math.abs(bx - ax), y1 - bottom,
+      Math.abs(bz - az), P.colours[c], part];
+  });
+}

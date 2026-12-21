@@ -14,3 +14,13 @@
 - [x] 9. Chunkier pixel pass (`progress/19-pixel/`)
 - [x] 10. Proof (after merging origin/revamp/2026-12): ISLAND.png, ISLAND-rsvpnano.png, BEFORE-AFTER-island.png, demo-island.mp4 + gif (< 4 MB)
 - [ ] 11. Report, README, push `visual/island`
+
+## Ports (PLAN-ports.md, branch visual/ports)
+
+- [x] Understand: ports = warehouses; render path and island style mapped
+- [x] Design: 3-way judge panel, boathouse wins (grafts: Python facing/users, crates by users, cargo accent, dry slips)
+- [x] Base: boathouse prototype applied
+- [ ] Python sends facing + users
+- [ ] portSide, wet/dry slips, crates by users, cargo accent, bigger body, dark ridge, narrow lintel
+- [ ] Adversarial review, valid findings fixed
+- [ ] Verify: three suites, progress/ports-before-after.png, short clip
