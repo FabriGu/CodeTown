@@ -72,8 +72,8 @@ python3 towncode.py watch PATH --browser [--port N] [--no-open]
 ```
 
 `watch --browser` watches PATH's agents in the 3D town: each agent is a Clawd walking to the file
-it's editing, with scaffolding on edited buildings, orange sites for new files, flags for finished
-tasks, and the town rebuilt after a merge. A Clawd has an orange marker over its head, visits each
+it's editing, with scaffolding on the buildings it is editing now, dug foundations for new files,
+flags for finished tasks, and the town rebuilt after a merge. A Clawd has an orange marker over its head, visits each
 building it changes in turn, hammers there, and walks back to Town Hall after 8 quiet seconds.
 Districts carry their folder names and the tallest buildings their file names. The camera follows
 the newest activity, keeping the Clawd and where it is heading in shot, and returns to the whole
@@ -92,8 +92,23 @@ short blink.
 
 This serves the town in 3D at <http://127.0.0.1:8765> and opens it in your browser. `--port 0`
 picks any free port, and `--no-open` prints the address instead of opening it. `--layout` and
-`--session` work as they do in the terminal view; a session's new files are orange site tiles. Drag to orbit,
+`--session` work as they do in the terminal view; a session's new files are dug foundations. Drag to orbit,
 right-drag to pan, and scroll to zoom.
+
+The town floats on an island in the sky. The land reaches only as far as what is built (empty
+margins drop away, so the coast is irregular), rock tapers to a point beneath it, and canals and
+the river pour off its edges as waterfalls. Big patches of open grass are parks with a pond;
+streets that serve no building are left as grass; townsfolk, lamps, fences, clouds and the small
+floating rocks are decoration and mean nothing. What does mean something:
+
+- **Age.** A building looks as old as the newest commit to any of its files: under 30 days fresh,
+  30–180 weathered, 180–365 old (darker, cracked, mossy), a year or more crumbling (missing
+  bricks, rubble). A file with uncommitted changes is fresh.
+- **Fire.** A file that won't parse burns. So does a file named in a tool result that came back
+  as an error in a watched Claude session (a failing test's traceback, a compiler error), until
+  that session edits it again or for 10 minutes.
+- **Scaffolding** (poles, planks, bracing, a crane and two workers) stands only on a building a
+  live edit touched in the last 5 minutes, at most 3 per team. It comes down when work moves on.
 
 Click a building to see what the terminal inspector says about it. The roads it uses turn blue,
 the roads that use it turn pink, its roof turns white, and the rest of the town dims. `Esc`
@@ -147,6 +162,9 @@ needs `ffmpeg`, and `claude` for a real session.
 python3 scripts/shoot.py REPO OUT_DIR            # a snapshot PNG and a watch --browser screenshot
 python3 scripts/demo.py REPO OUT_BASE            # record a real Claude session editing 3 files
 python3 scripts/demo.py REPO OUT_BASE --editor script   # the same with scripted edits
+python3 scripts/demo.py REPO OUT_BASE --editor external --check "pytest -x -q" --tmp DIR
+    # waits for a Claude tab someone opens in the printed worktree (conductor open), which
+    # edits 3 files and runs --check; a failing check sets its files on fire
 ```
 
 `demo.py` works in a temporary clone of REPO and never touches REPO itself.

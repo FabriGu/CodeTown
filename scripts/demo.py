@@ -9,7 +9,9 @@ and records the page while the editor changes three files in the worktree, or wi
 `--where main` in the clone's main checkout itself. It prints how long the figure took from the
 first file changing to standing at its building. `--editor claude`
 runs a real `claude -p` session there; `--editor script` appends a comment to each file itself,
-for quick checks. Recording stops a few seconds after all three files are scaffolded and the
+for quick checks; `--editor conductor` opens a real interactive Claude tab with `conductor open`
+that makes the edits and then runs `--check` (a failing test there sets its files on fire).
+Recording stops a few seconds after all three files are scaffolded and the
 figure is back at Town Hall, or after --seconds. The clip starts --lead seconds before the
 first edit shows, so the wait for the agent to start is cut. It writes OUT_BASE.mp4,
 OUT_BASE.gif, an OUT_BASE-editN.png still as each edit lands, OUT_BASE-arrived.png when the
@@ -51,6 +53,9 @@ def pick_files(url, count=3):
         if height > best.get(b["district"], (0, ""))[0]:
             best[b["district"]] = (height, b["path"])
     picked = [path for _, path in sorted(best.values(), reverse=True)[:count]]
+    rest = sorted(((b["tiers"][-1]["z1"], b["path"]) for b in doc["buildings"]
+                   if b["path"] not in picked), reverse=True)
+    picked += [path for _, path in rest[:count - len(picked)]]   # few districts: next tallest
     if len(picked) < count:
         raise SystemExit(f"the town has only {len(picked)} districts; the demo wants {count}")
     return picked
@@ -70,30 +75,61 @@ def claude_edits(worktree, files):
         cwd=worktree, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
 
+TAB_PROMPT = ("In this repository, add a single comment line near the top of each of these "
+              "three files saying what the file is for, one Edit call per file, in this order: "
+              "{files}. Then run `{check}` once and tell me in one line what failed. Do not fix "
+              "anything, do not create files, and do not commit.")
+
+
+def conductor_tab(worktree, files, check):
+    """A real interactive Claude tab in the Maestro window, started in the worktree: `conductor
+    open` from an orchestrator tab, else a visible delegated child (`conductor delegate`)."""
+    task = TAB_PROMPT.format(files=", ".join(files), check=check)
+    for cmd in (["conductor", "open", "--agent", "claude", worktree, task],
+                ["conductor", "delegate", "--agent", "claude", "--cwd", worktree, task]):
+        run = subprocess.run(cmd, capture_output=True, text=True)
+        said = (run.stdout + run.stderr).strip()
+        if run.returncode == 0 and "not an orchestrator" not in said:
+            print(f"opened tab ({cmd[1]}):", said, flush=True)
+            return said
+    raise SystemExit(f"conductor could not open a tab: {said}")
+
+
 class Screencast:
     """The page's own frames as JPEGs with their times. Playwright's built-in video is a
     low-bitrate WebM that turns the town to mush."""
 
     def __init__(self, page, folder):
-        self.folder, self.frames = folder, []
+        self.folder, self.frames, self.t0, self.count = folder, [], None, 0
         self.cdp = page.context.new_cdp_session(page)
         self.cdp.on("Page.screencastFrame", self._frame)
         self.cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 92,
                                                 "everyNthFrame": 2})
 
     def _frame(self, event):
-        path = os.path.join(self.folder, f"{len(self.frames):06d}.jpg")
+        path = os.path.join(self.folder, f"{self.count:06d}.jpg")
+        self.count += 1
         with open(path, "wb") as f:
             f.write(base64.b64decode(event["data"]))
-        self.frames.append((event["metadata"]["timestamp"], path))
+        stamp = event["metadata"]["timestamp"]
+        self.t0 = stamp if self.t0 is None else self.t0
+        self.frames.append((stamp, path))
         self.cdp.send("Page.screencastFrameAck", {"sessionId": event["sessionId"]})
 
     def stop(self):
         self.cdp.send("Page.stopScreencast")
 
+    def prune(self, keep):
+        """Drop frames more than keep seconds old, while waiting for a tab to start."""
+        if not self.frames:
+            return
+        cut = self.frames[-1][0] - keep
+        while self.frames and self.frames[0][0] < cut:
+            os.remove(self.frames.pop(0)[1])
+
     def encode(self, base, start, end):
         """Frames from start to end seconds after the first one, as BASE.mp4 and BASE.gif."""
-        t0 = self.frames[0][0]
+        t0 = self.t0
         kept = [(t - t0, path) for t, path in self.frames if start <= t - t0 <= end]
         listing = os.path.join(self.folder, "frames.txt")
         with open(listing, "w", encoding="utf-8") as f:
@@ -114,16 +150,26 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("source")
     parser.add_argument("out_base")
-    parser.add_argument("--editor", choices=("claude", "script"), default="claude")
+    parser.add_argument("--editor", choices=("claude", "script", "conductor", "external"),
+                        default="claude",
+                        help="external: print the worktree and the task, and wait for a tab "
+                             "someone else opens there (conductor open from an orchestrator)")
+    parser.add_argument("--check", default="pytest -x -q",
+                        help="with --editor conductor: the command the tab runs after its edits")
     parser.add_argument("--where", choices=("worktree", "main"), default="worktree",
                         help="where the editor works: a worktree, or the main checkout")
     parser.add_argument("--seconds", type=float, default=150.0, help="give up after this long")
+    parser.add_argument("--tmp", default=None,
+                        help="make the scratch clone in this folder (conductor delegates only into "
+                             "folders it knows)")
     parser.add_argument("--lead", type=float, default=3.0, help="seconds kept before the first edit")
     parser.add_argument("--tail", type=float, default=3.0, help="seconds kept after it is home")
     args = parser.parse_args(argv)
     base = os.path.abspath(args.out_base)
     os.makedirs(os.path.dirname(base), exist_ok=True)
-    tmp = tempfile.mkdtemp(prefix="codetown-demo-")
+    if args.tmp:
+        os.makedirs(args.tmp, exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix="codetown-demo-", dir=args.tmp)
     name = os.path.basename(os.path.abspath(args.source))
     town, worktree = os.path.join(tmp, name), os.path.join(tmp, "claude")
     server = claude = None
@@ -145,7 +191,15 @@ def main(argv=None):
             began = time.monotonic()
             if args.editor == "claude":
                 claude = claude_edits(place, files)
+            elif args.editor == "conductor":
+                conductor_tab(place, files, args.check)
+            elif args.editor == "external":
+                task = TAB_PROMPT.format(files=", ".join(files), check=args.check)
+                with open(os.path.join(os.path.dirname(base), "demo-task.txt"), "w") as f:
+                    f.write(f"{place}\n{task}\n")
+                print(f"READY worktree={place}\nTASK {task}", flush=True)
             edited = seen = 0
+            burning = page.evaluate("window.town3d.report()").get("burning", 0)
             first = home = changed_at = arrived_at = None
             while time.monotonic() - began < args.seconds:
                 elapsed = time.monotonic() - began
@@ -164,12 +218,18 @@ def main(argv=None):
                     seen = now["scaffolded"]
                     first = elapsed if first is None else first
                     page.screenshot(path=f"{base}-edit{seen}.png")
-                if seen >= len(files) and now["clawds"] and now["at_hall"] == now["clawds"]:
+                if now.get("burning", 0) > burning:
+                    burning = now["burning"]
+                    page.screenshot(path=f"{base}-fire.png")
+                burnt = args.editor not in ("conductor", "external") or burning > 0
+                if seen >= len(files) and burnt and now["clawds"] and now["at_hall"] == now["clawds"]:
                     home = elapsed if home is None else home
                     if elapsed - home >= args.tail:
                         break
                 else:
                     home = None
+                if first is None:
+                    cast.prune(args.lead + 30)
                 page.wait_for_timeout(100)
             ended = time.monotonic() - began
             report = page.evaluate("window.town3d.report()")
