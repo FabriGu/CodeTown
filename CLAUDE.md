@@ -29,6 +29,7 @@ the venv; `ffmpeg` for the demo):
 ```bash
 python3 scripts/shoot.py REPO OUT_DIR
 python3 scripts/demo.py REPO OUT_BASE [--editor script]
+python3 scripts/portshot.py REPO OUT_DIR [--index 0,5]   # same-camera port close-ups (PLAN-ports.md)
 ```
 
 ## Hard constraints
