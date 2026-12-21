@@ -377,3 +377,19 @@ class MainCheckoutSessionTest(unittest.TestCase):
         w.poll()
         self.clock.advance(watch.HIDDEN_POLL)
         self.assertEqual([], [e for e in w.poll() if e.kind == "read"])
+
+
+class ErrorPathsTest(unittest.TestCase):
+    def test_keeps_dots_and_stays_inside_the_root(self):
+        import tempfile
+        from transcripts import error_paths
+        with tempfile.TemporaryDirectory() as top:
+            root = os.path.join(top, "repo")
+            os.makedirs(os.path.join(root, "hub"))
+            for name in ("hub/b.py", ".hidden.py", "b.py"):
+                open(os.path.join(root, name), "w").close()
+            open(os.path.join(top, "b.py"), "w").close()
+            text = "  File ./hub/b.py, .hidden.py, ../b.py and " + os.path.join(top, "b.py")
+            self.assertEqual(error_paths(text, root),
+                             [os.path.join(root, "hub/b.py"), os.path.join(root, ".hidden.py")])
+

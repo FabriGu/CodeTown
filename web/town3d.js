@@ -590,7 +590,7 @@ function rebuildSites() {
     for (let dx = -1; dx <= site.size; dx++) {
       for (let dz = -1; dz <= site.size; dz++) {
         const k = `${sx + dx},${sz + dz}`;
-        if (!view.doc.isle.land.has(k)) yard.add(k);
+        if (sx + dx >= 0 && sz + dz >= 0 && !view.doc.isle.land.has(k)) yard.add(k);
       }
     }
   }

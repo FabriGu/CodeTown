@@ -130,9 +130,9 @@ def error_paths(text, root, max_paths=8):
     """Files under root that an error names, as absolute paths, first seen first."""
     out = []
     for word in PATHLIKE.findall(text):
-        word = word.strip("./\\") if not os.path.isabs(word) else word
-        full = word if os.path.isabs(word) else os.path.join(root, word)
-        if full not in out and os.path.isfile(full):
+        full = os.path.normpath(os.path.join(root, word))
+        inside = os.path.realpath(full).startswith(os.path.join(os.path.realpath(root), ""))
+        if inside and full not in out and os.path.isfile(full):
             out.append(full)
             if len(out) >= max_paths:
                 break

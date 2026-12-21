@@ -190,3 +190,52 @@ main-checkout implementer.
   gets no second blink.
 - Round 1's rough edges not touched this round still stand (Town Hall far from the skyline,
   the grown figure overlapping its neighbours, the review findings listed above).
+
+## Round 3: the floating island (branch `visual/island`)
+
+Look at `progress/BEFORE-AFTER-island.png`: CodeTown and rsvpnano, current look (`revamp/2026-12`)
+on the left, this branch on the right, same command (`scripts/shoot.py`). `progress/ISLAND.png`
+and `progress/ISLAND-rsvpnano.png` are the after frames full size. Step shots are in
+`progress/10-before-island` to `progress/21-cores`. Plan and locked decisions: `PLAN.md`;
+ticks: `PROGRESS.md`.
+
+What changed, all in the browser view unless it says Python:
+
+- **Island in the sky.** The sea is gone. Land reaches only as far as what is built (3 tiles
+  plus a blocky wobble, gaps between districts filled), so the coast is irregular and empty
+  margins vanish. Rock hangs under the outline, deepest in the middle. Canals and the river
+  pour off the edges as waterfalls with spray and mist. Clouds drift, small rocks float, and
+  the sky is a dithered gradient.
+- **A river** (Python, `townmap._river`) runs from the harbor to the front down the clearest
+  column, under plank bridges where streets cross it.
+- **A real town.** Cobbled streets with kerbs, a stone plaza at Town Hall, lamps, fences
+  round each district, a grass tint per district, benches, crates and barrels. Big open grass
+  becomes a park with hedges and a pond. Streets that serve no building are grass. Eighteen
+  townsfolk walk the used streets. The orange "crop field" was the new-file sites; they are
+  now dug foundations, and sites past the land get their own yard with rock under it.
+- **District cores** (Python, `plat.core_out`): within each line of a district, the bigger lots
+  go in the middle, so a neighbourhood rises to a centre instead of piling towers at one end.
+- **Age** (Python, `repo.last_touched`, `townjson.age_stage`): days since the newest commit to
+  any of a building's files. Under 30 days fresh, 30–180 weathered, 180–365 old, 365+
+  crumbling. Uncommitted changes count as fresh. Old buildings desaturate and darken and
+  gather cracks, moss, missing bricks and rubble.
+- **Fire** (Python, `transcripts.error_paths`, `watch._broken`): a file burns if it won't
+  parse (as before), or if a tool result in a watched Claude session came back as an error and
+  names it. It goes out when the session edits it again, or after 10 minutes. The flames are
+  pixel cubes up the walls and over the roof, with smoke.
+- **Scaffolding only on live edits** (Python, `crowd.recent_scaffold`): a live edit in the
+  last 5 minutes, at most 3 buildings per team. A branch's older changes no longer scaffold.
+  Steel poles, rails in the team colour, plank decks, zig-zag bracing, a crane with a hook,
+  and two workers.
+- **Chunkier pixels**: 2 px dither cells and 20 shades a channel (`DITHER` in `web/look.js`).
+
+
+### Still rough (round 3)
+
+- Review (one adversarial pass, Grok, 5 findings). Fixed: an error naming `../x.py` or
+  `.hidden.py` lit the wrong file (dots were stripped; paths must now stay inside the repo); a
+  site yard at the left edge drew off the map. Left: a `plat.json` saved before this branch
+  keeps its old order, so district cores show only on a fresh survey dir (delete
+  `.survey/plat.json` to repack); a failure whose traceback names only a test file lights
+  nothing, because tests are not buildings; the land fill closes small bays along a row or
+  column, which is what joins districts into one island but flattens some of the coast.
