@@ -224,6 +224,8 @@ test("a port's crates count its users, its cargo colour comes from its name, its
   for (const n of names) assert.ok(P.cargo.includes(colourOf(n)));
   assert.ok(new Set(names.map(colourOf)).size > 2, "names spread over the palette");
   for (const rgb of P.cargo) assert.notDeepEqual(rgb, LOOK.ROADS.cycle);
+  const far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i])) > 40;
+  for (const [name, rgb] of Object.entries(P.colours)) assert.ok(far(rgb, LOOK.ROADS.cycle), `${name} is not cycle red`);
   for (const facing of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
     const boxes = portBoxes([0, 0, 2], facing, P, water, {});
     const ridge = boxes.filter((b) => b[7] === "roof" && b[6] === P.colours.ridge);
