@@ -74,8 +74,8 @@ export const WAREHOUSE = {
     ["door", "opening", 0.41, 0.99, 0.20, 0.62, 0.09, 0.11],
     ["door", "trim", 0.41, 0.99, 0.62, 0.66, 0.08, 0.11],
     ["door", "door", 0.57, 0.83, 0.20, 0.56, 1.39, 1.42],
-    ["window", "lit", 1.26, 1.28, 0.44, 0.66, 0.66, 0.84],
-    ["window", "lit", 0.12, 0.14, 0.44, 0.66, 0.66, 0.84],
+    ["window", "lit", 1.26, 1.28, 0.44, 0.66, 0.94, 1.12],
+    ["window", "lit", 0.12, 0.14, 0.44, 0.66, 0.94, 1.12],
     // the landing: planks across the road-side row (and the water-side row on a dry port), a barrel
     ["deck", "plank_a", 0, 2, 0, 0.04, 1.02, 1.24],
     ["deck", "plank_b", 0, 2, 0, 0.04, 1.27, 1.49],
@@ -97,9 +97,9 @@ export const WAREHOUSE = {
     ["boat", "hull", 1.40, 1.68, -0.15, -0.04, 0.14, 0.84, "wet"],
     ["boat", "hull", 1.46, 1.62, -0.13, -0.04, 0.06, 0.14, "wet"],
     ["boat", "inner", 1.44, 1.64, -0.04, -0.03, 0.20, 0.78, "wet"],
-    ["boat", "mast", 1.52, 1.56, -0.03, 0.62, 0.40, 0.44, "wet"],
-    ["boat", "sail", 1.53, 1.55, 0.06, 0.34, 0.45, 0.78, "wet"],
-    ["boat", "sail", 1.53, 1.55, 0.34, 0.58, 0.45, 0.64, "wet"],
+    ["boat", "mast", 1.52, 1.56, -0.03, 0.62, 0.28, 0.32, "wet"],
+    ["boat", "sail", 1.53, 1.55, 0.06, 0.34, 0.33, 0.62, "wet"],
+    ["boat", "sail", 1.53, 1.55, 0.34, 0.58, 0.33, 0.50, "wet"],
   ],
   // [u0, u1, y0, y1, d0, d1] on the landing, away from the land door; the 4th sits on the 1st.
   crates: [
