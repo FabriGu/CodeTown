@@ -623,15 +623,30 @@ export function portSlips(doc, P, coast) {
   return out;
 }
 
+// A stable small number from a name (FNV-1a), so a package keeps its look between runs.
+export function nameSeed(name) {
+  let h = 2166136261;
+  for (const ch of String(name)) h = Math.imul(h ^ ch.codePointAt(0), 16777619) >>> 0;
+  return h;
+}
+
 // A port's boxes [x, y, z, width, height, depth, rgb, part] on lot [x, z, size] facing
-// [dx, dz], from P = LOOK.WAREHOUSE. water is the water's surface height.
-export function portBoxes(lot, facing, P, water) {
+// [dx, dz], from P = LOOK.WAREHOUSE. water is the water's surface height. A dry port (no slip)
+// has no boat and stands its piles on the deck; users picks 1 to 4 crates, seed the cargo colour.
+export function portBoxes(lot, facing, P, water, { wet = true, users = 1, seed = 0 } = {}) {
   const k = lot[2] / P.lot;
-  return P.parts.map(([part, c, u0, u1, y0, y1, d0, d1]) => {
-    const bottom = y0 === "water" ? water : y0;
+  const box = (part, rgb, [u0, u1, y0, y1, d0, d1]) => {
+    const bottom = y0 === "water" ? (wet ? water : 0) : y0;
     const [ax, az] = portPoint(lot, facing, u0 * k, d0 * k);
     const [bx, bz] = portPoint(lot, facing, u1 * k, d1 * k);
     return [(ax + bx) / 2, (bottom + y1) / 2, (az + bz) / 2, Math.abs(bx - ax), y1 - bottom,
-      Math.abs(bz - az), P.colours[c], part];
-  });
+      Math.abs(bz - az), rgb, part];
+  };
+  const kind = wet ? "wet" : "dry";
+  const out = P.parts.filter((p) => !p[8] || p[8] === kind)
+    .map(([part, c, ...at]) => box(part, P.colours[c], at.slice(0, 6)));
+  const crates = Math.min(P.crates.length, 1 + Math.floor(Math.log2(Math.max(1, users))));
+  for (const slot of P.crates.slice(0, crates)) out.push(box("crate", P.colours.crate, slot));
+  out.push(box("cargo", P.cargo[seed % P.cargo.length], P.cargo_slot));
+  return out;
 }

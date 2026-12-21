@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { underside, depth, spills, banks, falls, skyColour, clouds, rocks, bridgeBoxes, props, districtOf, tileColour, agedColour, weathering, land, rockUnder, coastWater, quietStreets, parks, scaffoldExtras, folkWalks, folkAt, portFacing, portSide, portWet, portSlips, portBoxes } from "./island.js";
+import { underside, depth, spills, banks, falls, skyColour, clouds, rocks, bridgeBoxes, props, districtOf, tileColour, agedColour, weathering, land, rockUnder, coastWater, quietStreets, parks, scaffoldExtras, folkWalks, folkAt, portFacing, portSide, portWet, portSlips, portBoxes, nameSeed } from "./island.js";
 import * as LOOK from "./look.js";
 
 const legend = { w: "water", g: "grass" };
@@ -165,24 +165,62 @@ test("a port faces the walkable side of its lot, and its water side becomes a sl
 });
 
 test("a port's boxes stay on its lot, sit on the water, and turn with its facing", () => {
-  const P = LOOK.WAREHOUSE, water = -LOOK.WATER_DROP, lot = [4, 6, 2], eps = 1e-9;
-  for (const facing of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
-    const boxes = portBoxes(lot, facing, P, water);
-    assert.ok(boxes.length > 20 && boxes.length <= 40, `${boxes.length} boxes`);
-    for (const [x, y, z, w, h, d, c, part] of boxes) {
-      assert.ok(x - w / 2 >= 4 - eps && x + w / 2 <= 6 + eps, `${part} x`);
-      assert.ok(z - d / 2 >= 6 - eps && z + d / 2 <= 8 + eps, `${part} z`);
-      assert.ok(y - h / 2 >= water - 0.05 && y + h / 2 <= P.top + eps, `${part} y`);
-      assert.ok(w > 0 && h > 0 && d > 0 && Array.isArray(c) && typeof part === "string");
+  const P = LOOK.WAREHOUSE, water = -LOOK.WATER_DROP, eps = 1e-9;
+  for (const size of [2, 4]) {
+    const lot = [4, 6, size], mid = [4 + size / 2, 6 + size / 2];
+    for (const facing of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+      for (const wet of [true, false]) {
+        for (const users of [0, 1, 8, 100]) {
+          const boxes = portBoxes(lot, facing, P, water, { wet, users, seed: 7 });
+          const at = `${size} ${facing} ${wet ? "wet" : "dry"} ${users}`;
+          assert.ok(boxes.length > 20 && boxes.length <= 40, `${boxes.length} boxes, ${at}`);
+          for (const [x, y, z, w, h, d, c, part] of boxes) {
+            assert.ok(x - w / 2 >= 4 - eps && x + w / 2 <= 4 + size + eps, `${part} x, ${at}`);
+            assert.ok(z - d / 2 >= 6 - eps && z + d / 2 <= 6 + size + eps, `${part} z, ${at}`);
+            assert.ok(y - h / 2 >= water - 0.05 && y + h / 2 <= P.top * size / P.lot + eps, `${part} y, ${at}`);
+            assert.ok(wet || y - h / 2 >= -eps, `${part} below the dry deck, ${at}`);
+            assert.ok(w > 0 && h > 0 && d > 0 && Array.isArray(c) && typeof part === "string");
+          }
+          const boat = boxes.filter((b) => b[7] === "boat");
+          assert.equal(boat.length > 0, wet, `boat only when wet, ${at}`);
+          // The boat floats on the water side, half a lot from the road; the land door faces the road.
+          const toRoad = ([x, , z]) => (facing[0] ? (x - mid[0]) * facing[0] : (z - mid[1]) * facing[1]);
+          assert.ok(boat.every((b) => toRoad(b) < 0), `boat for ${at}`);
+          const door = boxes.find((b) => b[7] === "door" && b[6] === P.colours.door);
+          assert.ok(toRoad(door) > 0, "the land door faces the road");
+          const cargo = boxes.filter((b) => b[7] === "cargo");
+          assert.equal(cargo.length, 1, `one cargo box, ${at}`);
+          assert.equal(cargo[0][6], P.cargo[7 % P.cargo.length]);
+        }
+      }
     }
-    // The boat floats on the water side, half a lot from the road.
-    const toRoad = ([x, , z]) => (facing[0] ? (x - 5) * facing[0] : (z - 7) * facing[1]);
-    assert.ok(boxes.filter((b) => b[7] === "boat").every((b) => toRoad(b) < 0), `boat for ${facing}`);
-    const door = boxes.find((b) => b[7] === "door" && b[6] === P.colours.door);
-    assert.ok(toRoad(door) > 0, "the land door faces the road");
   }
-  const big = portBoxes([0, 0, 4], [0, 1], P, water);
-  assert.ok(big.every(([x, , z, w, , d]) => x + w / 2 <= 4 + eps && z + d / 2 <= 4 + eps));
+});
+
+test("a port's crates count its users, its cargo colour comes from its name, its ridge is dark", () => {
+  const P = LOOK.WAREHOUSE, water = -LOOK.WATER_DROP;
+  const crates = (users) => portBoxes([0, 0, 2], [0, 1], P, water, { wet: true, users, seed: 0 })
+    .filter((b) => b[7] === "crate" && b[6] === P.colours.crate).length;
+  assert.deepEqual([0, 1, 2, 3, 4, 7, 8, 100].map(crates), [1, 1, 2, 2, 3, 3, 4, 4]);
+  const colourOf = (name) => portBoxes([0, 0, 2], [0, 1], P, water, { seed: nameSeed(name) })
+    .find((b) => b[7] === "cargo")[6];
+  assert.equal(nameSeed("react"), nameSeed("react"));
+  assert.ok(Number.isInteger(nameSeed("react")) && nameSeed("react") >= 0);
+  const names = ["react", "numpy", "lodash", "express", "serde", "tokio", "requests", "three"];
+  for (const n of names) assert.ok(P.cargo.includes(colourOf(n)));
+  assert.ok(new Set(names.map(colourOf)).size > 2, "names spread over the palette");
+  for (const rgb of P.cargo) assert.notDeepEqual(rgb, LOOK.ROADS.cycle);
+  for (const facing of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+    const boxes = portBoxes([0, 0, 2], facing, P, water, {});
+    const ridge = boxes.filter((b) => b[7] === "roof" && b[6] === P.colours.ridge);
+    assert.equal(ridge.length, 1);
+    assert.ok(!boxes.some((b) => b[7] === "roof" && b[6] === P.colours.trim), "no cream on the roof");
+    const across = (b) => (facing[0] ? b[5] : b[3]);
+    const opening = boxes.find((b) => b[6] === P.colours.opening);
+    const lintel = boxes.find((b) => b[7] === "door" && b[6] === P.colours.trim);
+    assert.ok(across(lintel) <= across(opening) + 1e-9, "the lintel is no wider than the water door");
+  }
+  assert.equal(P.top, 1.25);
 });
 
 test("a port faces where Python says, and old town.json files fall back to its tiles", () => {

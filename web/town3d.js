@@ -365,13 +365,16 @@ function buildings(doc) {
   return { walls, windows, fires };
 }
 
-// Each port as a little harbour (island.js portBoxes); every box picks as its warehouse.
+// Each port as a little harbour (island.js portBoxes); every box picks as its warehouse. A port
+// by a bank or a fall is dry (no slip, no boat); its crates count its users.
 function warehouses(doc) {
   const boxes = new Boxes();
   doc.warehouses.forEach((w, index) => {
     const facing = I.portSide(doc, w);
+    const how = { wet: I.portWet(doc, w, doc.isle.coast), users: w.users,
+      seed: I.nameSeed(w.package) };
     for (const [x, y, z, sx, sy, sz, c, part] of
-      I.portBoxes(w.lot, facing, LOOK.WAREHOUSE, -LOOK.WATER_DROP)) {
+      I.portBoxes(w.lot, facing, LOOK.WAREHOUSE, -LOOK.WATER_DROP, how)) {
       boxes.add(x, y, z, sx, sy, sz, colour(c), { kind: "warehouse", index, part });
     }
   });
