@@ -23,5 +23,5 @@
 - [x] Python sends facing + users
 - [x] portSide, wet/dry slips, crates by users, cargo accent, bigger body, dark ridge, narrow lintel
 - [x] Look check (portshot on CodeTown and rsvpnano: top wet, rim wet, rim dry by a fall; inspector by sail and crate). Dry also when a fall sits at either end of a rim port's slip row: a rim port's back strip is sky, so the locked back-strip rule alone found no dry port
-- [ ] Adversarial review, valid findings fixed
+- [x] Adversarial review, valid findings fixed
 - [ ] Verify: three suites, progress/ports-before-after.png, short clip
