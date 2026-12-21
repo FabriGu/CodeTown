@@ -195,7 +195,8 @@ main-checkout implementer.
 
 Look at `progress/BEFORE-AFTER-island.png`: CodeTown and rsvpnano, current look (`revamp/2026-12`)
 on the left, this branch on the right, same command (`scripts/shoot.py`). `progress/ISLAND.png`
-and `progress/ISLAND-rsvpnano.png` are the after frames full size. Step shots are in
+shows both islands side by side; `progress/ISLAND-codetown.png` and `progress/ISLAND-rsvpnano.png`
+are the after frames full size. Step shots are in
 `progress/10-before-island` to `progress/21-cores`. Plan and locked decisions: `PLAN.md`;
 ticks: `PROGRESS.md`.
 
