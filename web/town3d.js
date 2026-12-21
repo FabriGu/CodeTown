@@ -214,9 +214,10 @@ function flow(mesh, t) {
 function islandMask(doc) {
   doc.treeSet = new Set(doc.trees.map(([x, z]) => `${x},${z}`));
   const landSet = I.land(doc, LOOK.ISLAND), quiet = I.quietStreets(doc, LOOK.STREETS);
-  doc.isle = { land: landSet, quiet, coast: I.coastWater(doc, landSet, LOOK.FALLS),
+  const coast = I.coastWater(doc, landSet, LOOK.FALLS);
+  doc.isle = { land: landSet, quiet, coast,
     park: I.parks(doc, landSet, quiet, LOOK.PARKS), depth: I.rockDepth(landSet, LOOK.ISLAND),
-    slips: I.portSlips(doc, LOOK.WAREHOUSE) };
+    slips: I.portSlips(doc, LOOK.WAREHOUSE, coast) };
 }
 
 function islandParts(doc) {

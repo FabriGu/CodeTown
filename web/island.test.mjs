@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { underside, depth, spills, banks, falls, skyColour, clouds, rocks, bridgeBoxes, props, districtOf, tileColour, agedColour, weathering, land, rockUnder, coastWater, quietStreets, parks, scaffoldExtras, folkWalks, folkAt, portFacing, portSide, portSlips, portBoxes } from "./island.js";
+import { underside, depth, spills, banks, falls, skyColour, clouds, rocks, bridgeBoxes, props, districtOf, tileColour, agedColour, weathering, land, rockUnder, coastWater, quietStreets, parks, scaffoldExtras, folkWalks, folkAt, portFacing, portSide, portWet, portSlips, portBoxes } from "./island.js";
 import * as LOOK from "./look.js";
 
 const legend = { w: "water", g: "grass" };
@@ -194,4 +194,24 @@ test("a port faces where Python says, and old town.json files fall back to its t
   }
   const sent = { ...left, warehouses: [{ package: "pkg", lot: [0, 1, 2], facing: [-1, 0] }] };
   assert.deepEqual([...portSlips(sent, LOOK.WAREHOUSE)].sort(), ["1,1", "1,2"]);
+});
+
+test("a port backing onto a bank or a waterfall keeps a dry landing, no slip", () => {
+  const top = harbour(["wwwww", "wwwww", "wddww", "wddww", "qqqqq"], [1, 2, 2]);
+  const w = top.warehouses[0], P = LOOK.WAREHOUSE;
+  const open = { spills: [[0, 0, 0, -1]], banks: new Set(["4,1"]) };
+  assert.equal(portWet(top, w, open), true);
+  assert.deepEqual([...portSlips(top, P, open)].sort(), ["1,2", "2,2"]);
+  const fall = { spills: [[2, 1, 0, -1]], banks: new Set() };
+  const bank = { spills: [], banks: new Set(["1,1"]) };
+  for (const coast of [fall, bank]) {
+    assert.equal(portWet(top, w, coast), false);
+    assert.deepEqual([...portSlips(top, P, coast)], []);
+  }
+  // The back strip is outside the lot on the side away from the road: here x = 3 for a port facing -x.
+  const left = harbour(["ggwg", "gddw", "gddw", "ggwg"], [1, 1, 2]);
+  const lw = { ...left.warehouses[0], facing: [-1, 0] };
+  assert.equal(portWet(left, lw, { spills: [], banks: new Set(["3,2"]) }), false);
+  assert.equal(portWet(left, lw, { spills: [], banks: new Set(["0,2", "2,0"]) }), true);
+  assert.equal(portWet(top, w), true, "no coast known: wet");
 });
