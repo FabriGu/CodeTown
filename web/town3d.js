@@ -1461,6 +1461,16 @@ async function start() {
   town3d.warehouses = doc.warehouses.length;
   const { camera, controls } = makeCamera(doc, renderer.domElement);
   view.controls = controls;
+  // For scripts/portshot.py: hold the camera on (x, z) from distance d, at azimuth/polar degrees.
+  town3d.aim = (x, z, d, azimuthDeg = 45, polarDeg = 55) => {
+    view.mode = L.PAUSED;
+    const a = THREE.MathUtils.degToRad(azimuthDeg), p = THREE.MathUtils.degToRad(polarDeg);
+    controls.target.set(x, 0, z);
+    camera.position.set(x + d * Math.sin(p) * Math.sin(a), d * Math.cos(p),
+      z + d * Math.sin(p) * Math.cos(a));
+    controls.update();
+  };
+  town3d.warehouseLots = () => (view.doc?.warehouses || []).map((w) => ({ package: w.package, lot: w.lot }));
   window.addEventListener("resize", () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
