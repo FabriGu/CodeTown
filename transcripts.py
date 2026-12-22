@@ -168,16 +168,25 @@ def _failure_texts(entry):
     return found
 
 
+# "AssertionError: 1 != 2", which a traceback or a stack gives apart from the file.
+RAISED = re.compile(r"^(?:Uncaught )?[\w.]*(?:Error|Exception|Interrupt|Exit)\b[^\n]*", re.M)
+WHY_CHARS = 160
+
+
 def failure_paths(text, cwd, inside, max_paths=8):
-    """Files that failing output blames, as absolute paths, first seen first. Relative ones are
-    under cwd; inside(path) says whether a file is one of ours."""
-    out = []
+    """Files that failing output blames, as {absolute path: what the failure said}, first seen
+    first. Relative ones are under cwd; inside(path) says whether a file is one of ours."""
+    out = {}
     for match in FAILURES.finditer(text):
         word = next(g for g in match.groups() if g)
         full = os.path.normpath(os.path.join(cwd, word))
         if (full not in out and not LIBRARY.search(full) and inside(full)
                 and os.path.isfile(full)):
-            out.append(full)
+            # The rest of the line it was on, unless that only says where.
+            line = text[match.start():].lstrip().split("\n", 1)[0].strip()
+            raised = RAISED.search(text, match.end())
+            where = match.group(1) or match.group(2) or match.group(3)
+            out[full] = (raised.group(0) if where and raised else line)[:WHY_CHARS]
             if len(out) >= max_paths:
                 break
     return out
@@ -363,8 +372,10 @@ class TranscriptTail:
         events = []
         cwd = entry.get("cwd") or self.repo_root
         for text in _failure_texts(entry):
-            for full in failure_paths(text, cwd, self.worktree_paths.in_repo_or_worktree):
-                events.append(("broken", self._agent, self.worktree_paths.rel_for_worktree(full)))
+            blamed = failure_paths(text, cwd, self.worktree_paths.in_repo_or_worktree)
+            for full, why in blamed.items():
+                events.append(("broken", self._agent,
+                               (self.worktree_paths.rel_for_worktree(full), why)))
         for step in steps:
             if not self.worktree_paths.in_repo_or_worktree(step.path):
                 continue
@@ -379,8 +390,8 @@ class TranscriptTail:
     def poll(self):
         """(kind, agent, path) in transcript order: every read in the repo or a worktree, and
         every edit, write or delete in the main checkout, ("touch", None, worktree name) for
-        a change in a worktree, whose own observer reports it, and ("broken", agent, path) for
-        each repo file a failed command blames. A subagent's changes and failures are its
+        a change in a worktree, whose own observer reports it, and ("broken", agent, (path, why))
+        for each repo file a failed command blames. A subagent's changes and failures are its
         session's."""
         chunk = self._read_new().decode("utf-8", errors="replace")
         if not chunk and not self._partial:

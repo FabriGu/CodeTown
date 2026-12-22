@@ -242,7 +242,7 @@ class LiveTown:
                                mid_merge=self.state.main_mid_merge)
         ev = self.latest_event
         merge = self.merge_line2 if ev and ev.kind == "merge" else None
-        return line1, watch_ui.line2(ev, self.state, self.repo_name, merge_line2=merge)
+        return line1 + watch_ui.burning(self.state), watch_ui.line2(ev, self.state, self.repo_name, merge_line2=merge)
 
     def team_colours(self):
         tc = dict(self.state.team_colours)
@@ -262,7 +262,7 @@ class LiveTown:
         return self.crowd.live_scaffold(self.state, self.t)
 
     def broken(self):
-        return list(self.state.broken)
+        return dict(self.state.broken)
 
     def edits(self):
         return dict(self.crowd.edit_counts)

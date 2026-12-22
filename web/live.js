@@ -4,7 +4,7 @@
 export const AUTO = { kind: "auto" };
 export const PAUSED = { kind: "paused" };
 export const follow = (n) => ({ kind: "follow", n });
-const HINTS = "drag orbit  scroll zoom  click inspect  Esc clear";
+const HINTS = "/ find  ? key  drag orbit  scroll zoom  click inspect  Esc clear";
 
 export function offsetFor(clientSeconds, t) {
   return clientSeconds - t;
@@ -58,7 +58,7 @@ export function applyState(msg) {
   return {
     version: msg.version,
     clawds: new Map(msg.clawds.map((r) => [r.id, { ...r, at: msg.t }])),
-    scaffold: msg.scaffold, broken: msg.broken || [], edits: msg.edits || {}, sites: msg.sites, flags: msg.flags, status: msg.status,
+    scaffold: msg.scaffold, broken: msg.broken || {}, edits: msg.edits || {}, sites: msg.sites, flags: msg.flags, status: msg.status,
     camera: msg.camera,
   };
 }
@@ -82,6 +82,25 @@ export function pressKey(mode, key, live) {
 
 export function userMoved(mode) {
   return PAUSED;
+}
+
+// The building a typed name means: the exact path, else a file name that starts with it, else
+// any path that has it, shortest first. null when nothing does.
+export function findBuilding(paths, typed) {
+  const want = typed.trim().toLowerCase();
+  if (!want) return null;
+  const rank = (path) => {
+    const p = path.toLowerCase(), name = p.split("/").pop();
+    return p === want ? 0 : name === want ? 1 : name.startsWith(want) ? 2 : p.includes(want) ? 3 : 4;
+  };
+  return paths.map((p) => [rank(p), p.length, p]).filter(([r]) => r < 4)
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1] || (a[2] < b[2] ? -1 : 1))[0]?.[2] ?? null;
+}
+
+// How old a building looks, in words, for the inspector.
+export function ageLine(b) {
+  if (!b.age_days) return "fresh: changed today or never committed";
+  return `${b.age}: last commit ${b.age_days} day${b.age_days === 1 ? "" : "s"} ago`;
 }
 
 export function settle(mode, live) {

@@ -34,6 +34,7 @@ DIFF_INTERVAL = 2
 TRANSCRIPT_INTERVAL = 1
 TRANSCRIPT_RESCAN = 10
 EDITED = ("edit", "create", "write", "delete")
+QUIET_AFTER = 5 * 60   # an agent that changed nothing for this long is there, but not at work
 BROKEN_FOR = 10 * 60   # a file an error named burns this long unless it is edited first
 UNCLAIMED_KEEP = 60   # a main-checkout change waits this long for a transcript to name it
 MAIN_LIVE = 15 * 60   # a main-checkout transcript written this recently is a session still here
@@ -212,7 +213,7 @@ class WatchState:
     site_teams: dict[str, str] = field(default_factory=dict)
     main_tip: str = ""
     worktree_branches: dict[str, str] = field(default_factory=dict)
-    broken: list[str] = field(default_factory=list)
+    broken: dict[str, str] = field(default_factory=dict)   # module -> what the failure said
 
 
 @dataclass
@@ -397,7 +398,7 @@ class Watch:
         self._subagent_reads: dict[str, int] = {}
         self._diff_stats: dict[str, tuple[int, int]] = {}
         self._main_sessions: dict[str, tuple[Agent, str, float]] = {}
-        self._broken: dict[str, float] = {}   # module -> when an error last named it
+        self._broken: dict[str, tuple[float, str]] = {}   # module -> when an error last named it, why
         self._lit: set[str] = set()   # named by an error this poll: an edit seen with it is older
         # A transcript in any Claude folder that named an edit in the main checkout, and when.
         # A Maestro tab starts in one folder (its transcript lives there) and edits another repo.
@@ -468,7 +469,9 @@ class Watch:
                 continue
             impl = self._implementer(wt)
             if self._open_briefs.get(wt.name) or self._latest_path.get(impl.id):
-                status = "waiting" if impl.id not in self._latest_path else "working"
+                status = ("waiting" if impl.id not in self._latest_path else
+                          "working" if self._ledger_open(wt) or self.clock.time()
+                          - self._recent.get(wt.name, 0) < QUIET_AFTER else "quiet")
                 agents.append(AgentState(impl, status, self._latest_path.get(impl.id)))
             for stem in self._open_reviews.get(wt.name, ()):
                 rev = self._agent(f"{wt.name}/{stem}", "reviewer", wt)
@@ -479,8 +482,9 @@ class Watch:
                              and self._written_within(path, MAIN_LIVE)), None)
         if orchestrator:
             agents.append(AgentState(orchestrator, "idle", None))
-        for agent, path, _when in self._main_sessions.values():
-            agents.append(AgentState(agent, "working", path))
+        for agent, path, when in self._main_sessions.values():
+            status = "working" if self.clock.time() - when < QUIET_AFTER else "quiet"
+            agents.append(AgentState(agent, status, path))
         site_teams = self._site_teams()
         worktree_teams = {wt.name: wt.team for wt in self._worktrees
                           if wt.path != self.repo_root}
@@ -493,7 +497,7 @@ class Watch:
             self._main_mid_merge, self._main_moved_clean,
             dict(self._teams), worktree_count, worktree_teams, site_teams,
             main_tip=self._poll_main_tip, worktree_branches=worktree_branches,
-            broken=sorted(self._broken))
+            broken={m: why for m, (_t, why) in sorted(self._broken.items())})
 
     def _site_teams(self):
         teams = {}
@@ -578,8 +582,8 @@ class Watch:
                         latest, best_m = path, m
                 if _is_ledger_path(path):
                     continue
-                kind, target = map_path(path, self._model, steps, self._tracked)
-                if kind != "module":
+                target = self._module_of(path)
+                if target is None:
                     continue
                 module_times[target] = (wt.team, self._path_change_time(wt, path))
             self._branch_views[wt.name] = _BranchView(steps, diff_stats, latest, module_times)
@@ -640,7 +644,10 @@ class Watch:
             self._branch_dirty[wt.name] = False
             view = self._branch_views.get(wt.name)
             if view and (view.latest_path or view.diff_stats != (0, 0)):
-                self._note_activity(wt.name)
+                # As recent as its newest changed file: work left there last week isn't going on.
+                m = _path_mtime(wt.path, view.latest_path) if view.latest_path else None
+                now = self.clock.time()
+                self._recent[wt.name] = now if m is None else min(now, m)
 
     def _apply_ledger(self, wt, kind, agent_id):
         if kind == "start":
@@ -1035,9 +1042,10 @@ class Watch:
                             self._note_activity(path)
                         continue
                     if kind == "broken":
+                        path, why = path
                         mod = self._module_of(path)
                         if mod:
-                            self._broken[mod] = self.clock.time()
+                            self._broken[mod] = (self.clock.time(), why)
                             self._lit.add(mod)
                         continue
                     if kind == session.READ:
@@ -1066,7 +1074,7 @@ class Watch:
                 self._broken.pop(mod, None)
         self._lit.clear()
         cutoff = self.clock.time() - BROKEN_FOR
-        self._broken = {m: t for m, t in self._broken.items() if t > cutoff}
+        self._broken = {m: v for m, v in self._broken.items() if v[0] > cutoff}
 
     def _project_dir(self, root):
         """Where Claude Code logs a session started in `root`."""

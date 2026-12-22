@@ -18,8 +18,30 @@
 <aside id="inspector" hidden>
 <h2 id="inspect-title"></h2>
 <p id="inspect-facts"></p>
+<p id="inspect-age"></p>
 <ul id="inspect-reasons"></ul>
 </aside>
+<form id="find" autocomplete="off" hidden>
+<label for="find-text">Find a building</label>
+<input id="find-text" list="find-paths" spellcheck="false" placeholder="file name or path, then Enter">
+<datalist id="find-paths"></datalist>
+<div id="find-miss" role="status"></div>
+</form>
+<section id="key" aria-label="Key to the town" hidden>
+<h2>Key to the town</h2>
+<dl>
+<dt>Building</dt><dd>a file; one floor per function, the longest at the bottom</dd>
+<dt>Amber floor</dt><dd>a function of 100 lines or more</dd>
+<dt>Cracks, moss</dt><dd>no commit in 180 days; missing bricks after a year</dd>
+<dt>Fire</dt><dd>won't parse, or a failed command just blamed it; click it to read why</dd>
+<dt>Scaffolding</dt><dd>an agent changed it in the last 5 minutes</dd>
+<dt>Dug ground</dt><dd>a new file, not committed yet</dd>
+<dt>Boathouse</dt><dd>a package from outside; more crates, more users</dd>
+<dt>Coloured lines</dt><dd>imports; red is an import cycle</dd>
+<dt>After a click</dt><dd>blue: what it uses. Pink: what uses it</dd>
+</dl>
+<p>/ find &nbsp; 1–9 follow an agent &nbsp; 0 automatic camera &nbsp; ? close</p>
+</section>
 <div id="message" hidden></div>
 </body>
 </html>

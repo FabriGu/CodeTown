@@ -99,13 +99,22 @@ def line1(repo_name, state, main_tip, worktree_count, *, resurvey_error=None, mi
         return "main is mid-merge"
     if not state.agents:
         return _quiet(repo_name, worktree_count)
-    active = [a for a in state.agents if a.status in ("working", "touring")]
-    if not active and not any(a.agent.role == "orchestrator" for a in state.agents):
+    active = [a for a in state.agents if a.status != "quiet"]
+    if not active:
         return _quiet(repo_name, worktree_count)
-    teams = _team_line(state.agents)
+    teams = _team_line(active)
     tip = main_tip[:7]
-    n = len(state.agents)
+    n = len(active)
     return f"{repo_name}: {n} agent{'' if n == 1 else 's'}: {teams}. main at {tip}"
+
+
+def burning(state):
+    """" On fire: a.py, b.py +2", or nothing: buildings a failed command blames."""
+    names = [m.rsplit("/", 1)[-1] for m in state.broken]
+    if not names:
+        return ""
+    more = f" +{len(names) - 2}" if len(names) > 2 else ""
+    return f" On fire: {', '.join(names[:2])}{more}"
 
 
 def line2(event: Event | None, state, repo_name, *, merge_line2=None):

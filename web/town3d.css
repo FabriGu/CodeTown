@@ -30,4 +30,18 @@ canvas { display: block; }
 #labels .label.district { padding: 2px 8px 2px 6px; font-size: 13px; font-weight: bold;
   color: rgb(255, 255, 255); background: rgba(14, 18, 32, 0.8); border-left: 5px solid; }
 #labels .label.building { font-size: 11px; color: rgb(226, 226, 232); background: rgba(14, 18, 32, 0.55); }
+#find, #key { position: fixed; padding: 10px 12px; background: rgba(14, 18, 32, 0.92);
+  border: 1px solid rgba(236, 246, 255, 0.25); border-radius: 6px; }
+#find { top: 30%; left: 50%; transform: translateX(-50%); width: 420px; max-width: calc(100% - 48px); }
+#find label { display: block; margin-bottom: 6px; color: rgb(255, 250, 215); font-weight: bold; }
+#find input { box-sizing: border-box; width: 100%; padding: 6px 8px; font: inherit; color: inherit;
+  background: rgb(30, 36, 56); border: 1px solid rgb(120, 130, 160); border-radius: 4px; }
+#find-miss { color: rgb(255, 170, 150); }
+#key { left: 12px; bottom: 44px; width: 430px; max-width: calc(100% - 48px);
+  max-height: calc(100% - 140px); overflow: auto; }
+#key h2 { margin: 0 0 6px; font-size: 14px; color: rgb(255, 250, 215); }
+#key dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 0; }
+#key dt { color: rgb(255, 255, 255); font-weight: bold; }
+#key dd { margin: 0; color: rgb(214, 214, 214); }
+#key p { margin: 8px 0 0; color: rgb(170, 176, 190); }
 [hidden] { display: none !important; }

@@ -19,7 +19,7 @@ const dropM = new THREE.Matrix4(), dropP = new THREE.Vector3(), dropS = new THRE
   dropQ = new THREE.Quaternion();
 const FIRE = "won't parse";
 const ABANDONED = "abandoned";
-const HINT = "drag orbit   right-drag pan   scroll zoom   click inspect   Esc clear";
+const HINT = "/ find   ? key   drag orbit   right-drag pan   scroll zoom   click inspect   Esc clear";
 
 const $ = (id) => document.getElementById(id);
 const px = (p) => p / LOOK.PX_PER_UNIT;
@@ -27,7 +27,7 @@ const view = { doc: null, scene: null, townGroup: null, liveGroup: null, box: nu
   windows: null, fire: null, warehouses: null, roadMeshes: [], strip: null, disc: null,
   dither: null, selected: null, live: null, flow: null, staticFires: [], folk: null, clouds: null, rocks: null,
   offset: 0, clawds: new Map(), scaffoldMesh: null, sitesMesh: null, flagsMesh: null,
-  source: null, mode: L.AUTO, centres: null, places: null, home: null, labels: new Map(), labelsShown: 0, controls: null,
+  source: null, mode: L.AUTO, flight: null, centres: null, places: null, home: null, labels: new Map(), labelsShown: 0, controls: null,
   drops: new Map(), dropBases: new Map(), pulses: new Map(), scaffolded: new Set(), edits: {}, townFetchId: 0, reconnectTimer: null };
 
 const town3d = {
@@ -773,11 +773,21 @@ function placeLabels(camera, controls) {
 // In automatic and follow modes the camera eases to the shot of its Clawd, and back to the
 // first frame when there is nobody to follow. Moving it yourself pauses that.
 function followCamera(camera, controls, dt) {
-  if (view.mode.kind === "paused") return;
+  if (view.flight) {
+    glide(camera, controls, dt, view.flight);
+    const left = Math.hypot(controls.target.x - view.flight.x, controls.target.z - view.flight.z);
+    if (left < 0.1) view.flight = null;
+    return;
+  }
+  if (!view.live || view.mode.kind === "paused") return;
   const rec = L.cameraClawd(view.mode, view.live);
   const obj = rec && !(view.mode.kind === "auto" && L.restingAtHall(rec, view.doc.hall))
     && view.clawds.get(rec.id);
   const shot = obj ? L.followShot([obj.position.x, obj.position.z], rec, LOOK.CAMERA) : view.home;
+  glide(camera, controls, dt, shot);
+}
+
+function glide(camera, controls, dt, shot) {
   const k = 1 - Math.exp(-LOOK.CAMERA.follow_ease * dt);
   goal.set(shot.x, 0, shot.z);
   delta.copy(goal).sub(controls.target).multiplyScalar(k);
@@ -833,7 +843,10 @@ function syncLive(tick) {
     }
     view.edits = { ...(view.live.edits || {}) };
   }
-  if (all || "broken" in tick) rebuildFire();
+  if (all || "broken" in tick) {
+    rebuildFire();
+    if (view.selected) inspect(view.selected);
+  }
   if (all || "sites" in tick) {
     view.liveGroup.remove(view.sitesMesh);
     rebuildSites();
@@ -1063,7 +1076,7 @@ function fireAt(b, doc) {
 // (watch's `broken`) burn while it lasts.
 function rebuildFire() {
   const lit = new Set(view.staticFires.map((f) => f.path));
-  const live = (view.live?.broken || []).map(buildingByPath).filter((b) => b && !lit.has(b.path));
+  const live = Object.keys(view.live?.broken || {}).map(buildingByPath).filter((b) => b && !lit.has(b.path));
   const fires = [...view.staticFires, ...live.map((b) => fireAt(b, view.doc))];
   if (view.fire) {
     view.townGroup.remove(view.fire);
@@ -1234,6 +1247,7 @@ function makeCamera(doc, canvas) {
   controls.maxPolarAngle = THREE.MathUtils.degToRad(C.max_polar_deg);
   controls.addEventListener("change", () => clampTarget(controls.target));
   controls.addEventListener("start", () => {
+    view.flight = null;
     if (!view.live) return;
     const prev = view.mode;
     view.mode = L.userMoved(view.mode);
@@ -1273,10 +1287,12 @@ function recolour(dim, focused) {
 }
 
 // Repository text only ever reaches the page as textContent.
-function inspect(info) {
+function inspect(thing) {
+  const info = thing.inspect, why = (view.live?.broken || {})[thing.path];
   $("inspect-title").textContent = info.title;
   $("inspect-facts").textContent = info.facts;
-  $("inspect-reasons").replaceChildren(...info.reasons.map((reason) => {
+  $("inspect-age").textContent = thing.path ? L.ageLine(thing) : "";
+  $("inspect-reasons").replaceChildren(...(why ? [`on fire: ${why}`] : []).concat(info.reasons).map((reason) => {
     const item = document.createElement("li");
     item.textContent = reason;
     return item;
@@ -1301,7 +1317,7 @@ async function select(owner) {
   const building = owner.kind === "building";
   const thing = building ? view.doc.buildings[owner.index] : view.doc.warehouses[owner.index];
   view.selected = thing;
-  inspect(thing.inspect);
+  inspect(thing);
   const query = building ? `module=${encodeURIComponent(thing.path)}`
     : `package=${encodeURIComponent(thing.package)}`;
   try {
@@ -1339,8 +1355,49 @@ function pickable(canvas, camera, meshesOf) {
   });
 }
 
+// Select a building and fly to it, close enough to read. The camera stays there until "0".
+function goTo(path) {
+  const [x, z] = view.centres.get(path);
+  view.flight = { x, z, distance: LOOK.CAMERA.follow_distance };
+  view.mode = L.PAUSED;
+  refreshLegend();
+  return town3d.select(path);
+}
+
+function openFind(open) {
+  $("find").hidden = !open;
+  $("find-text").value = "";
+  $("find-miss").textContent = "";
+  if (!open) return $("find-text").blur();
+  $("find-paths").replaceChildren(...view.doc.buildings.map((b) => {
+    const option = document.createElement("option");
+    option.value = b.path;
+    return option;
+  }));
+  $("find-text").focus();
+}
+
+function wireFind() {
+  $("find").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const typed = $("find-text").value;
+    const path = L.findBuilding(view.doc.buildings.map((b) => b.path), typed);
+    if (!path) {
+      $("find-miss").textContent = typed.trim() ? `No building matches ${typed.trim()}` : "";
+      return;
+    }
+    openFind(false);
+    goTo(path);
+  });
+  $("find").addEventListener("keydown", (e) => {
+    e.stopPropagation();   // digits typed here are part of a name, not a Clawd to follow
+    if (e.key === "Escape") openFind(false);
+  });
+}
+
 function pressKey(key) {
   if (!view.live) return;
+  view.flight = null;
   view.mode = L.pressKey(view.mode, key, view.live);
   refreshLegend();
 }
@@ -1350,7 +1407,14 @@ function wire(renderer, camera) {
     () => [view.walls, view.windows, view.warehouses].filter(Boolean));
   window.addEventListener("keydown", (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === "Escape") clear();
+    if (e.key === "Escape") {
+      $("key").hidden = true;
+      clear();
+    } else if (e.key === "?") $("key").hidden = !$("key").hidden;
+    else if (e.key === "/") {
+      e.preventDefault();   // Firefox opens its own find bar
+      openFind(true);
+    }
     else if (/^[0-9]$/.test(e.key)) pressKey(e.key);
   });
   town3d.select = (path) => {
@@ -1358,6 +1422,8 @@ function wire(renderer, camera) {
     return select(index < 0 ? null : { kind: "building", index });
   };
   town3d.press = pressKey;
+  town3d.goTo = goTo;
+  wireFind();
 }
 
 // The scene is drawn to a texture, then to the screen on a grid of DITHER.pixel squares with a
@@ -1419,9 +1485,9 @@ function run(renderer, camera, controls) {
       const prev = view.mode;
       view.mode = L.settle(view.mode, view.live);
       if (view.mode !== prev) refreshLegend();
-      followCamera(camera, controls, dt);
-      camera.updateMatrixWorld();   // labels are projected before the render refreshes it
     }
+    followCamera(camera, controls, dt);
+    camera.updateMatrixWorld();   // labels are projected before the render refreshes it
     placeLabels(camera, controls);
     view.dither.render(view.scene, camera);
     town3d.ready = true;

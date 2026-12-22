@@ -495,7 +495,7 @@ class Crowd:
             a = astate.agent
             idx = team_colours.get(a.team or "", 0)
             c = self._ensure(a, idx)
-            if a.role == "orchestrator" or astate.status == "waiting":
+            if a.role == "orchestrator" or astate.status in ("waiting", "quiet"):
                 c.tile = self._hall_tile()
                 c.at_hall = True
                 c.goal_kind = "hall"
