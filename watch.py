@@ -36,7 +36,10 @@ TRANSCRIPT_RESCAN = 10
 EDITED = ("edit", "create", "write", "delete")
 BROKEN_FOR = 10 * 60   # a file an error named burns this long unless it is edited first
 UNCLAIMED_KEEP = 60   # a main-checkout change waits this long for a transcript to name it
-MAIN_LIVE = 15 * 60   # a main-checkout transcript written this recently is a session at work
+MAIN_LIVE = 15 * 60   # a main-checkout transcript written this recently is a session still here
+CLAIM_KEEP = 2 * 60   # a session from another folder is taken to be on this repo this long after
+                      # it last named a change here; later ones wait for it to name them
+NAMED_KEEP = 5        # a change named just before it lands is still that session's
 LEDGER_PREFIX = ".superpowers/"
 LEDGER_EXCLUDE = ":(exclude).superpowers"
 
@@ -399,6 +402,8 @@ class Watch:
         # A transcript in any Claude folder that named an edit in the main checkout, and when.
         # A Maestro tab starts in one folder (its transcript lives there) and edits another repo.
         self._main_claims: dict[str, float] = {}
+        # Main-checkout paths a transcript just named as changed: path -> (transcript, when).
+        self._named: dict[str, tuple[str, float]] = {}
         # Main-checkout changes seen while no session was known: path -> (kind, when).
         self._main_unclaimed: dict[str, tuple[str, float]] = {}
         self._model = model if model is not None else survey.survey(self.repo_root)
@@ -468,9 +473,12 @@ class Watch:
             for stem in self._open_reviews.get(wt.name, ()):
                 rev = self._agent(f"{wt.name}/{stem}", "reviewer", wt)
                 agents.append(AgentState(rev, "touring", None))
-        for tail in self._transcripts.values():
-            if tail._agent and tail._agent.role == "orchestrator":
-                agents.append(AgentState(tail._agent, "idle", None))
+        # One figure however many orchestrate (they share an id), gone when all have gone quiet.
+        orchestrator = next((tail._agent for path, tail in self._transcripts.items()
+                             if tail._agent and tail._agent.role == "orchestrator"
+                             and self._written_within(path, MAIN_LIVE)), None)
+        if orchestrator:
+            agents.append(AgentState(orchestrator, "idle", None))
         for agent, path, _when in self._main_sessions.values():
             agents.append(AgentState(agent, "working", path))
         site_teams = self._site_teams()
@@ -1013,7 +1021,6 @@ class Watch:
         if now - self._last_transcript_scan >= TRANSCRIPT_RESCAN:
             self._add_transcripts(discover_transcripts(self.home, self.clock.time(), ACTIVE_SECONDS))
             self._last_transcript_scan = now
-        claimed = set()
         if now - self._last_transcript_poll >= TRANSCRIPT_INTERVAL:
             self._last_transcript_poll = now
             # A session started in the main checkout logs here: look every poll, not every
@@ -1040,9 +1047,9 @@ class Watch:
                         # reports it, as it lands. This transcript is now that session, whatever
                         # folder it lives in and whichever worktree it also read.
                         self._main_claims[tpath] = self.clock.time()
-                        claimed.add(path)
+                        self._named[path] = (tpath, self.clock.time())
         # After the transcripts, so a session found this poll already claims its edits.
-        events.extend(self._poll_main_checkout(now, claimed))
+        events.extend(self._poll_main_checkout(now))
         self._cool_broken(events)
         return events
 
@@ -1091,51 +1098,71 @@ class Watch:
                 tail._offset, tail._partial = 0, ""
             self._transcripts[path] = tail
 
-    def _main_session(self):
-        """The newest Claude session at work in the main checkout, or None."""
-        own = self._own_project_dir
-        newest, newest_m = None, self.clock.time() - MAIN_LIVE
-        for path in self._transcripts:
-            if os.path.dirname(path) != own and path not in self._main_claims:
-                continue
+    def _written_within(self, path, seconds):
+        """Whether a session, or one of its subagents, wrote to its transcript this recently."""
+        tail = self._transcripts.get(path)
+        for p in (path, *(tail._subagents if tail else ())):
             try:
-                m = os.path.getmtime(path)
+                if self.clock.time() - os.path.getmtime(p) <= seconds:
+                    return True
             except OSError:
                 continue
-            if m >= newest_m:
-                newest, newest_m = path, m
-        # ponytail: two sessions at once in the main checkout share one figure, the newest's.
-        return Agent(transcripts._transcript_stem_id(newest), "implementer", MAIN_TEAM, None) \
-            if newest else None
+        return False
 
-    def _poll_main_checkout(self, now, claimed=()):
-        agent = self._main_session()
+    def _main_session(self):
+        """The transcript of the Claude session at work in the main checkout, or None. One in
+        the middle of a turn comes first, then the newest."""
+        own = self._own_project_dir
+        t = self.clock.time()
+        here = []
+        for path, tail in self._transcripts.items():
+            if os.path.dirname(path) != own and t - self._main_claims.get(path, float("-inf")) > CLAIM_KEEP:
+                continue
+            if self._written_within(path, MAIN_LIVE):
+                try:
+                    here.append((tail.in_turn, os.path.getmtime(path), path))
+                except OSError:
+                    continue
+        return max(here)[2] if here else None
+
+    def _main_agent(self, path):
+        return Agent(transcripts._transcript_stem_id(path), "implementer", MAIN_TEAM, None)
+
+    def _poll_main_checkout(self, now):
+        """Changes in the main checkout, each with whose it is: the session that named the file,
+        else the one in the middle of a turn. Between turns a session only waits, so what
+        changes then is an editor's, and not drawn unless a transcript names it soon."""
+        # ponytail: a save by hand during a turn is still taken for the session's, and two
+        # sessions in a turn at once share the newest's figure until one names its file.
+        here = self._main_session()
+        t = self.clock.time()
         events = []
         for gone in [a for a, (_ag, _p, when) in self._main_sessions.items()
-                     if (agent is None or a != agent.id) and self.clock.time() - when >= MAIN_LIVE]:
+                     if (here is None or a != self._main_agent(here).id)
+                     and t - when >= MAIN_LIVE]:
             events.append(Event("leave", self._main_sessions.pop(gone)[0], None, now))
-        t = self.clock.time()
         self._main_unclaimed = {p: v for p, v in self._main_unclaimed.items()
                                 if t - v[1] < UNCLAIMED_KEEP}
-        # Seen before its transcript named it (a session in another Claude folder): its now.
-        changes = [(self._main_unclaimed.pop(p)[0], p) for p in claimed
-                   if p in self._main_unclaimed] if agent else []
-        if now - self._last_main_obs >= (SHOWN_POLL if agent else HIDDEN_POLL):
+        self._named = {p: v for p, v in self._named.items() if t - v[1] < NAMED_KEEP}
+        # Seen before its transcript named it: that session's now.
+        changes = [(self._main_unclaimed.pop(p)[0], p) for p in self._named
+                   if p in self._main_unclaimed]
+        if now - self._last_main_obs >= (SHOWN_POLL if here or self._named else HIDDEN_POLL):
             self._last_main_obs = now
             try:
                 changes += self._main_observer.poll()
             except subprocess.CalledProcessError:
                 pass
-        if agent is None:
-            # An editor, not an agent: not drawn, unless a transcript names the file soon.
-            # ponytail: kept UNCLAIMED_KEEP s; a human save there a moment before is drawn too.
-            self._main_unclaimed.update((p, (k, t)) for k, p in changes)
-            return events
         for kind, path in changes:
             if _is_ledger_path(path):
                 continue
+            whose = self._named[path][0] if path in self._named else here
+            if whose is None or not (path in self._named or self._transcripts[whose].in_turn):
+                self._main_unclaimed[path] = (kind, t)
+                continue
+            agent = self._main_agent(whose)
             self._ensure_team_colour(MAIN_TEAM)
-            self._last_used[MAIN_TEAM] = self.clock.time()
-            self._main_sessions[agent.id] = (agent, path, self.clock.time())
+            self._last_used[MAIN_TEAM] = t
+            self._main_sessions[agent.id] = (agent, path, t)
             events.append(Event(kind, agent, path, now))
         return events

@@ -83,10 +83,11 @@ camera yourself pauses it. It serves this machine only and never changes the rep
 Watch draws agents working in the repository itself and in its worktrees. While a Claude Code
 session started in PATH (the main checkout) is at work, which watch tells from its transcript in
 `~/.claude/projects/` (only read), the main checkout's files are checked every second and each
-change is that session's: its figure, labelled "main checkout", leaves Town Hall about a second
+change made during its turn is that session's: its figure, labelled "main checkout", leaves Town Hall about a second
 after the first edit and stands at the building within about 3 s (a far building is a run). A
 worktree is watched the same way through its files, and its own session's transcript wakes it.
-An edit in the main checkout with no session at work (your editor) isn't drawn. When several edits land at once, the Clawd visits them in
+An edit in the main checkout while no session is in a turn (your editor) isn't drawn, unless a
+transcript, a subagent's included, names that file within a minute. When several edits land at once, the Clawd visits them in
 the order they were made, and a building edited again while already under scaffolding gives a
 short blink.
 
@@ -104,9 +105,10 @@ floating rocks are decoration and mean nothing. What does mean something:
 - **Age.** A building looks as old as the newest commit to any of its files: under 30 days fresh,
   30–180 weathered, 180–365 old (darker, cracked, mossy), a year or more crumbling (missing
   bricks, rubble). A file with uncommitted changes is fresh.
-- **Fire.** A file that won't parse burns. So does a file named in a tool result that came back
-  as an error in a watched Claude session (a failing test's traceback, a compiler error), until
-  that session edits it again or for 10 minutes.
+- **Fire.** A file that won't parse burns. So does a file that a failed command blames in a
+  watched Claude session or its subagents (a frame of a traceback, a compiler or lint error, a
+  failed test file), until it is edited again or for 10 minutes. A file only mentioned, or named
+  in a refused command, doesn't.
 - **Scaffolding** (poles, planks, bracing, a crane and two workers) stands only on a building a
   live edit touched in the last 5 minutes, at most 3 per team. It comes down when work moves on.
 

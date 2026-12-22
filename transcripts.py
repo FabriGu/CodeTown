@@ -85,54 +85,98 @@ def discover_transcripts(home, now, active_seconds):
     return sorted(found, key=os.path.getmtime)
 
 
-def _tool_uses_from_line(line):
+def _entry(line):
     try:
         entry = json.loads(line)
     except ValueError:
-        return []
-    if not isinstance(entry, dict) or entry.get("type") not in (None, "assistant"):
+        return {}
+    return entry if isinstance(entry, dict) else {}
+
+
+def _blocks(entry, kind):
+    message = entry.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    return [b for b in (content if isinstance(content, list) else ())
+            if isinstance(b, dict) and b.get("type") == kind]
+
+
+def _tool_uses(entry):
+    if entry.get("type") not in (None, "assistant"):
         return []   # Claude also logs each API request, which repeats the calls already made
-    content = (entry.get("message") or {}).get("content")
-    found = []
-    for block in content if isinstance(content, list) else ():
-        if isinstance(block, dict) and block.get("type") == "tool_use":
-            found.append((block.get("name"), block.get("input") or {}))
-    return found
+    return [(b.get("name"), b["input"] if isinstance(b.get("input"), dict) else {})
+            for b in _blocks(entry, "tool_use")]
 
 
-# A path-looking word in error text: "src/a.py", "/abs/x.ts:12", "lib\\b.rs(3,4)".
-PATHLIKE = re.compile(r"[\w./\\-]*[\w-]\.[A-Za-z][\w]{0,5}")
+# The tools that start subagents: Claude renamed Task to Agent.
+SPAWNS = ("Task", "Agent", "Workflow")
 
 
-def _error_texts_from_line(line):
-    """The text of every tool result in a line that came back as an error."""
-    try:
-        entry = json.loads(line)
-    except ValueError:
+def turn_state(entry):
+    """True if this entry shows the session mid-turn, False if it ends the turn, None if it
+    says nothing. Between turns a session is waiting for its user and changes no file."""
+    kind = entry.get("type")
+    if kind == "system":
+        return False if entry.get("subtype") == "turn_duration" else None
+    message = entry.get("message")
+    if kind not in (None, "assistant", "user") or not isinstance(message, dict):
+        return None
+    if kind == "user":
+        content = message.get("content")
+        texts = ([content] if isinstance(content, str)
+                 else [str(b.get("text", "")) for b in _blocks(entry, "text")])
+        if any(t.startswith("[Request interrupted") for t in texts):
+            return False
+        # "<command-name>" and the like: /model and friends run no turn. One that does is
+        # followed by an assistant entry.
+        if entry.get("isMeta") or any(t.startswith("<") for t in texts):
+            return None
+        return True
+    return message.get("stop_reason") in (None, "tool_use", "pause_turn")
+
+
+# How a failing command points at the code that failed. A file merely mentioned (a listing, a
+# grep, a refused command, a "file not found") matches none of these.
+_FILE = r"[^\s:\"'()\[\],;]+\.[A-Za-z]\w{0,5}"
+FAILURES = re.compile("|".join((
+    r"File \"([^\"\n]+)\", line \d+",                                  # Python traceback
+    rf"\bat (?:[^\n(]*\()?(?:file://)?({_FILE}):\d+:\d+",             # JavaScript stack
+    rf"^(?:file://)?(/{_FILE}):\d+$",                                  # Node syntax error
+    rf"^\s*({_FILE})(?::\d+(?::\d+)?|\(\d+,\d+\))(?:: | - )"          # tsc, gcc, mypy, pytest
+    r"(?:(?:fatal )?error(?: TS\d+|\[[\w-]+\])?:|\w*(?:Error|Exception)\b)",
+    r"^\s*([^\s:]+\.go):\d+:\d+: ",                                   # go build, go vet
+    rf"^error[^\n]*\n\s*--> ({_FILE}):\d+:\d+",                       # rustc
+    rf"^({_FILE})\n(?:\s+\d+:\d+\s+warning\b[^\n]*\n)*\s+\d+:\d+\s+error\b",   # eslint
+    rf"^\s*(?:FAILED|FAIL|ERROR) ({_FILE})(?=::|\s|$)",                # pytest, jest
+    rf"^({_FILE}): line \d+: ",                                        # a shell script
+)), re.M)
+LIBRARY = re.compile(r"/(?:site-packages|node_modules)/")   # in the repo's folder, not its code
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def _failure_texts(entry):
+    """The output of every command in an entry that ran and failed. Claude starts those with
+    "Exit code N"; a refused, blocked or misused tool is an error too, but no code failed."""
+    if entry.get("type") not in (None, "user"):
         return []
-    if not isinstance(entry, dict) or entry.get("type") not in (None, "user"):
-        return []
-    content = (entry.get("message") or {}).get("content")
     found = []
-    for block in content if isinstance(content, list) else ():
-        if not (isinstance(block, dict) and block.get("type") == "tool_result"
-                and block.get("is_error")):
-            continue
+    for block in _blocks(entry, "tool_result"):
         body = block.get("content")
         if isinstance(body, list):
-            body = "\n".join(b.get("text", "") for b in body if isinstance(b, dict))
-        if isinstance(body, str):
-            found.append(body)
+            body = "\n".join(str(b.get("text", "")) for b in body if isinstance(b, dict))
+        if block.get("is_error") and isinstance(body, str) and body.startswith("Exit code"):
+            found.append(ANSI.sub("", body))
     return found
 
 
-def error_paths(text, root, max_paths=8):
-    """Files under root that an error names, as absolute paths, first seen first."""
+def failure_paths(text, cwd, inside, max_paths=8):
+    """Files that failing output blames, as absolute paths, first seen first. Relative ones are
+    under cwd; inside(path) says whether a file is one of ours."""
     out = []
-    for word in PATHLIKE.findall(text):
-        full = os.path.normpath(os.path.join(root, word))
-        inside = os.path.realpath(full).startswith(os.path.join(os.path.realpath(root), ""))
-        if inside and full not in out and os.path.isfile(full):
+    for match in FAILURES.finditer(text):
+        word = next(g for g in match.groups() if g)
+        full = os.path.normpath(os.path.join(cwd, word))
+        if (full not in out and not LIBRARY.search(full) and inside(full)
+                and os.path.isfile(full)):
             out.append(full)
             if len(out) >= max_paths:
                 break
@@ -141,11 +185,12 @@ def error_paths(text, root, max_paths=8):
 
 MAIN_TEAM = "main"
 WATCHED = (session.READ,) + session.CHANGES
+SUBAGENT_AGE = 2 * 3600   # a subagent quiet this long before its session's last word is history
 
 
-def _steps_from_line(line, root):
+def _steps(entry, root):
     steps = []
-    for name, args in _tool_uses_from_line(line):
+    for name, args in _tool_uses(entry):
         kind = session.TOOLS.get(name)
         if kind not in WATCHED:
             continue
@@ -163,24 +208,28 @@ def match_subagent(paths, worktrees, *, repo_root=None, worktree_paths=None):
     return wt_paths.match_subagent(paths)
 
 
-def _raw_read_paths(path):
-    paths = []
-    try:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            for line in f:
-                for name, args in _tool_uses_from_line(line):
-                    if name != "Read":
-                        continue
-                    raw = next((args[k] for k in session.PATH_KEYS if args.get(k)), None)
-                    if raw is not None:
-                        paths.append(raw)
-    except OSError:
-        pass
-    return paths
+class _Subagent:
+    """How far one subagent's transcript has been read, and what it touched."""
 
+    def __init__(self):
+        self.offset = 0
+        self.paths: list[str] = []
+        self.reads = 0
 
-def subagent_read_count(path, repo_root):
-    return sum(1 for s in session.read_steps(path, repo_root) if s.kind == session.READ)
+    def new_entries(self, path):
+        try:
+            if os.path.getsize(path) <= self.offset:
+                return []
+            with open(path, "rb") as f:
+                f.seek(self.offset)
+                data = f.read()
+        except OSError:
+            return []
+        data = data[:data.rfind(b"\n") + 1]   # a half-written last line waits
+        self.offset += len(data)
+        # Most lines are bulk with neither, and these files run to megabytes.
+        return [_entry(line.decode("utf-8", errors="replace")) for line in data.split(b"\n")
+                if b"tool_use" in line or b"tool_result" in line]
 
 
 def _transcript_stem_id(path):
@@ -200,10 +249,11 @@ class TranscriptTail:
         self._has_task = False
         self._matched_subagent = False
         self._repo_paths: list[str] = []
-        self._seen_subagents: set[str] = set()
+        self._subagents: dict[str, _Subagent] = {}
+        self.in_turn = False
         self._file_identity: tuple[int, int] | None = None
         self._seek_end()
-        self._scan_subagents()
+        self._scan_subagents()   # what they did before now is not news
 
     def _record_identity(self):
         try:
@@ -228,14 +278,12 @@ class TranscriptTail:
         else:
             self._partial = ""
         self._offset = size
+        states = (turn_state(_entry(line)) for line in reversed(data.split(b"\n")) if line)
+        self.in_turn = next((s for s in states if s is not None), False)
         self._record_identity()
 
-    def _has_subagent_files(self):
-        sub_dir = os.path.join(os.path.dirname(self.path), "subagents")
-        return bool(glob.glob(os.path.join(sub_dir, "*.jsonl")))
-
     def _update_agent(self):
-        if (self._has_task or self._has_subagent_files()) and self._matched_subagent:
+        if (self._has_task or self._subagents) and self._matched_subagent:
             self._agent = Agent("orchestrator", "orchestrator", None, None)
             return
         if not self._repo_paths:
@@ -250,18 +298,33 @@ class TranscriptTail:
         self._agent = Agent(_transcript_stem_id(self.path), "agent", wt.team, wt.name)
 
     def _scan_subagents(self):
-        sub_dir = os.path.join(os.path.dirname(self.path), "subagents")
-        for sub in sorted(glob.glob(os.path.join(sub_dir, "*.jsonl"))):
-            if sub in self._seen_subagents:
+        """Read what the subagents wrote since the last scan. Their changes and failures as
+        poll() gives them; their reads only say which worktree each works in."""
+        events = []
+        for path in session.subagent_files(self.path):
+            sub = self._subagents.get(path)
+            if sub is None:
+                try:
+                    if os.path.getmtime(path) < os.path.getmtime(self.path) - SUBAGENT_AGE:
+                        continue
+                except OSError:
+                    continue
+                sub = self._subagents[path] = _Subagent()
+            entries = sub.new_entries(path)
+            if not entries:
                 continue
-            self._seen_subagents.add(sub)
-            paths = _raw_read_paths(sub)
-            wt_name = self.worktree_paths.match_subagent(paths)
+            for entry in entries:
+                steps = _steps(entry, self.repo_root)
+                sub.paths += [s.path for s in steps]
+                sub.reads += sum(s.kind == session.READ for s in steps)
+                events += [e for e in self._entry_events(entry, steps) if e[0] != session.READ]
+            wt_name = self.worktree_paths.match_subagent(sub.paths)
             if wt_name:
                 self._matched_subagent = True
                 if self._on_subagent:
-                    self._on_subagent(wt_name, subagent_read_count(sub, self.repo_root))
+                    self._on_subagent(wt_name, sub.reads)
         self._update_agent()
+        return events
 
     def _reset_transcript(self):
         self._offset = 0
@@ -270,7 +333,8 @@ class TranscriptTail:
         self._has_task = False
         self._matched_subagent = False
         self._repo_paths = []
-        self._seen_subagents = set()
+        self._subagents = {}
+        self.in_turn = False
         self._scan_subagents()
 
     def _read_new(self):
@@ -295,15 +359,32 @@ class TranscriptTail:
         return (self.worktree_paths.in_repo_or_worktree(path)
                 and self.worktree_paths.worktree_for_path(path) is None)
 
+    def _entry_events(self, entry, steps):
+        events = []
+        cwd = entry.get("cwd") or self.repo_root
+        for text in _failure_texts(entry):
+            for full in failure_paths(text, cwd, self.worktree_paths.in_repo_or_worktree):
+                events.append(("broken", self._agent, self.worktree_paths.rel_for_worktree(full)))
+        for step in steps:
+            if not self.worktree_paths.in_repo_or_worktree(step.path):
+                continue
+            if step.kind != session.READ and not self._in_main(step.path):
+                # A worktree's own observer reports the change; say only where it was.
+                events.append(("touch", None, self.worktree_paths.worktree_for_path(step.path)))
+            else:
+                events.append((step.kind, self._agent,
+                               self.worktree_paths.rel_for_worktree(step.path)))
+        return events
+
     def poll(self):
         """(kind, agent, path) in transcript order: every read in the repo or a worktree, and
         every edit, write or delete in the main checkout, ("touch", None, worktree name) for
         a change in a worktree, whose own observer reports it, and ("broken", agent, path) for
-        each repo file a tool result that came back as an error names."""
+        each repo file a failed command blames. A subagent's changes and failures are its
+        session's."""
         chunk = self._read_new().decode("utf-8", errors="replace")
         if not chunk and not self._partial:
-            self._scan_subagents()
-            return []
+            return self._scan_subagents()
         text = self._partial + chunk
         lines = text.split("\n")
         self._partial = "" if text.endswith("\n") else lines.pop()
@@ -311,28 +392,14 @@ class TranscriptTail:
         for line in lines:
             if not line.strip():
                 continue
-            for name, _args in _tool_uses_from_line(line):
-                if name == "Task":
-                    self._has_task = True
-            for text in _error_texts_from_line(line):
-                for full in error_paths(text, self.repo_root):
-                    if self.worktree_paths.in_repo_or_worktree(full):
-                        events.append(("broken", self._agent,
-                                       self.worktree_paths.rel_for_worktree(full)))
-            for step in _steps_from_line(line, self.repo_root):
-                if step.path and self.worktree_paths.in_repo_or_worktree(step.path):
-                    self._repo_paths.append(step.path)
+            entry = _entry(line)
+            state = turn_state(entry)
+            if state is not None:
+                self.in_turn = state
+            self._has_task |= any(name in SPAWNS for name, _args in _tool_uses(entry))
+            steps = _steps(entry, self.repo_root)
+            self._repo_paths += [s.path for s in steps
+                                 if self.worktree_paths.in_repo_or_worktree(s.path)]
             self._update_agent()
-            if self._agent is None:
-                continue
-            for step in _steps_from_line(line, self.repo_root):
-                if not step.path or not self.worktree_paths.in_repo_or_worktree(step.path):
-                    continue
-                if step.kind != session.READ and not self._in_main(step.path):
-                    # A worktree's own observer reports the change; say only where it was.
-                    events.append(("touch", None, self.worktree_paths.worktree_for_path(step.path)))
-                    continue
-                events.append((step.kind, self._agent,
-                               self.worktree_paths.rel_for_worktree(step.path)))
-        self._scan_subagents()
-        return events
+            events += self._entry_events(entry, steps)
+        return events + self._scan_subagents()

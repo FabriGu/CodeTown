@@ -100,6 +100,17 @@ def read_steps(path, root, agent="main"):
     return steps
 
 
+def subagent_files(transcript):
+    """The transcripts of a session's subagents. Claude keeps them in a folder named after the
+    session, a workflow's one level deeper; Cursor beside the session's own file."""
+    found = []
+    for folder in (os.path.splitext(transcript)[0], os.path.dirname(transcript)):
+        sub = os.path.join(glob.escape(folder), "subagents")
+        found += glob.glob(os.path.join(sub, "*.jsonl"))
+        found += glob.glob(os.path.join(sub, "workflows", "*", "agent-*.jsonl"))
+    return sorted(set(found))
+
+
 def load(transcript, root):
     """Steps from a transcript and its subagents, in time order when the times are known.
 
@@ -107,10 +118,8 @@ def load(transcript, root):
     the file it edited does not exist: an edit cannot create one.
     """
     steps = read_steps(transcript, root)
-    stem = os.path.splitext(transcript)[0]
-    for folder in sorted({stem, os.path.dirname(transcript)}):
-        for sub in sorted(glob.glob(os.path.join(folder, "subagents", "*.jsonl"))):
-            steps += read_steps(sub, root, agent=os.path.splitext(os.path.basename(sub))[0])
+    for sub in subagent_files(transcript):
+        steps += read_steps(sub, root, agent=os.path.splitext(os.path.basename(sub))[0])
     if all(s.at for s in steps):
         steps.sort(key=lambda s: s.at)
     for s in steps:
