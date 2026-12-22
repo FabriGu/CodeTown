@@ -6,8 +6,8 @@
 It serves REPO (by default a small throwaway repository) with `towncode view --browser`, or with
 `towncode watch --browser` when `--watch` is set,
 loads the page in Playwright through playwright-cli, and checks the scene against /town.json:
-every building and road drawn, and no key look.js should define missing. It needs npx, and
-leaves a screenshot in /tmp.
+every building and road drawn, and no key look.js should define missing. It needs npx and
+the playwright-cli wrapper script ($PWCLI), and leaves a screenshot in /tmp.
 """
 
 import argparse
@@ -238,6 +238,9 @@ def main(argv=None):
     parser.add_argument("--headed", action="store_true", help="show the browser window")
     parser.add_argument("--watch", action="store_true", help="serve towncode watch and check Clawds")
     args = parser.parse_args(argv)
+    if not os.path.exists(PWCLI):
+        parser.exit(2, f"smoke_web: no playwright-cli wrapper at {PWCLI}. Set PWCLI to yours, or "
+                       "use scripts/shoot.py, which needs only the playwright Python package.\n")
     scratch = tempfile.mkdtemp(prefix="towncode-smoke-survey-")
     root = os.path.abspath(args.repo) if args.repo else make_repo()
     name = os.path.basename(root) if args.repo else "fixture"

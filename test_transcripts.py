@@ -359,6 +359,42 @@ class MainCheckoutSessionTest(unittest.TestCase):
         self.assertEqual([("hub/b.py", "agent:s1")],
                          [(e.path, e.agent.id) for e in self._changes()])
 
+    def test_a_save_by_hand_then_the_sessions_edit_is_one_edit(self):
+        path = self._session("s1", use("Read", file_path=os.path.join(self.main, "hub/a.py")))
+        self._say(path, {"type": "system", "subtype": "turn_duration"})
+        self.clock.advance(1)
+        self.w.poll()
+        self._write(self.main, "hub/b.py", 0)
+        self.assertEqual([], self._changes())
+        self._say(path, {"type": "assistant", "message": {"content": [
+            use("Edit", file_path=os.path.join(self.main, "hub/b.py"))]}})
+        self._write(self.main, "hub/b.py", 1)
+        self.assertEqual(["hub/b.py"], [e.path for e in self._changes()])
+
+    def test_a_new_tabs_subagent_that_already_edited_is_seen(self):
+        self._write(self.main, "hub/b.py", 0)
+        self.clock.advance(watch.HIDDEN_POLL)
+        self.w.poll()
+        write_lines(os.path.join(self.home, ".claude", "projects", "-elsewhere", "tab5",
+                                 "subagents", "agent-x.jsonl"),
+                    [{"type": "assistant", "message": {"content": [
+                        use("Edit", file_path=os.path.join(self.main, "hub/b.py"))]}}])
+        self.assertEqual([("hub/b.py", "agent:tab5")], [(e.path, e.agent.id) for e in
+                         self._tab("tab5", use("Agent", prompt="fix b"))])
+
+    def test_a_resumed_subagent_does_not_replay_its_past(self):
+        path = self._session("s1", use("Agent", prompt="fix b"))
+        sub = os.path.join(os.path.splitext(path)[0], "subagents", "agent-x.jsonl")
+        edit = {"type": "assistant", "message": {"content": [
+            use("Edit", file_path=os.path.join(self.main, "hub/b.py"))]}}
+        write_lines(sub, [edit])
+        old = time.time() - transcripts.SUBAGENT_AGE - 60
+        os.utime(sub, (old, old))
+        tail = self.w._transcripts[path]
+        self.assertEqual([], tail.poll())
+        self._say(sub, edit)
+        self.assertEqual(1, len(tail.poll()), "only what it did since")
+
     def test_a_tab_started_in_another_folder_is_drawn(self):
         # A Maestro tab: launched in another project, so Claude logs it under that folder's
         # slug, and it edits this repo. The file changes first; the transcript names it later.
@@ -463,6 +499,11 @@ class TurnStateTest(unittest.TestCase):
                     {"type": "text", "text": "[Request interrupted by user]"}]}}),
                 (None, {"type": "user", "message": {"content": "<command-name>/model"}}),
                 (False, {"type": "system", "subtype": "turn_duration"}),
+                (False, {"type": "system", "subtype": "compact_boundary",
+                         "compactMetadata": {"trigger": "manual"}}),
+                (None, {"type": "system", "subtype": "compact_boundary",
+                        "compactMetadata": {"trigger": "auto"}}),
+                (None, {"type": "user", "isCompactSummary": True, "message": {"content": "So"}}),
                 (None, {"type": "cost-state"}), (None, {"message": "text"})):
             self.assertIs(want, transcripts.turn_state(entry), entry)
 
@@ -502,6 +543,11 @@ class FailurePathsTest(unittest.TestCase):
                      "hub/a.py:3: raise error", "ls: hub/a.py: No such file or directory",
                      "warning: unused\n --> hub/b.ts:3:5", "12 hub/a.py"):
             self.assertEqual([], self._named(text), text)
+
+    def test_a_page_of_blank_lines_is_quick(self):
+        began = time.time()
+        self._named("Exit code 1" + " \n" * 20000 + "\n" * 20000 + 'File "a\0.py", line 1')
+        self.assertLess(time.time() - began, 2)
 
     def test_relative_to_where_the_command_ran(self):
         self.assertEqual([], self._named("hub/a.py:3: error: x", cwd="/elsewhere"))

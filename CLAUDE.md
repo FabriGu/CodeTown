@@ -50,14 +50,22 @@ python3 scripts/portshot.py REPO OUT_DIR [--index 0,5]   # same-camera port clos
 - AVOID Playwright's `record_video`: its low-bitrate WebM turns the town to mush.
   `scripts/demo.py` records CDP screencast frames instead.
 - `*.png` is gitignored except under `progress/`.
-- AVOID `smoke_web.py` unless `~/.codex/skills/playwright/scripts/playwright_cli.sh` exists: it
-  hung for 10 minutes without it (2026-12-20).
-- A main-checkout session is known from its Claude transcript, written in the last 15 min:
-  one in the repo's own `~/.claude/projects/<cwd with non-alphanumerics as ->/`, or one in any
-  folder that names an edit in the main checkout. AVOID assuming the tab's cwd is the repo: a
-  Maestro tab starts in one project and edits another, so its transcript lives under the other
-  slug (2026-12-20, "no figure moves"). Its edits come from the main checkout's files. AVOID timing edits from the transcript: Claude appends once per API round,
-  so several Edit calls arrive together, seconds late. No session, no figure (an editor).
+- `smoke_web.py` needs a playwright-cli wrapper (`PWCLI`) this Mac doesn't have, and says so and
+  stops. Use `scripts/shoot.py` instead.
+- A main-checkout session is known from its Claude transcript: one in the repo's own
+  `~/.claude/projects/<cwd with non-alphanumerics as ->/`, or one in any folder that named an edit
+  here in the last 2 min. AVOID assuming the tab's cwd is the repo: a Maestro tab starts in one
+  project and edits another (2026-12-20, "no figure moves"). Its edits come from the main
+  checkout's files, as they land. AVOID timing edits from the transcript: Claude appends once per
+  API round, seconds late.
+- Whose a main-checkout change is: the session (or its subagent) that names the file, else the one
+  in the middle of a turn (`transcripts.turn_state`). Between turns it is the user's editor's, and
+  not drawn. AVOID claiming by "transcript written recently": it took every save by hand.
+- Claude keeps subagents in `<project>/<session-id>/subagents/`, a workflow's in
+  `subagents/workflows/wf_*/`, and the tool is called `Agent`, once `Task` (2026-12-22). When they
+  vanish from the town, look at a real transcript before the code: the format moves.
+- Fire: only what `transcripts.FAILURES` matches in a command that ran ("Exit code N"). Most
+  `is_error` results are refusals and misuse. AVOID `^\s*` there: over blank lines it is quadratic.
 - A quiet worktree is polled every 10 s (`watch.HIDDEN_POLL`) unless its own Claude transcript
   names an edit, which wakes it for the next 1 s poll. Measure with `scripts/latency.py REPO`.
 - Walks to a changed building take at most `crowd.WALK_BUDGET` (1.5 s): a far one is a run.

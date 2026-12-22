@@ -1096,6 +1096,7 @@ class Watch:
             if born:
                 # Born after watch started: everything in it is new.
                 tail._offset, tail._partial = 0, ""
+                tail._subagents.clear()
             self._transcripts[path] = tail
 
     def _written_within(self, path, seconds):
@@ -1144,15 +1145,21 @@ class Watch:
         self._main_unclaimed = {p: v for p, v in self._main_unclaimed.items()
                                 if t - v[1] < UNCLAIMED_KEEP}
         self._named = {p: v for p, v in self._named.items() if t - v[1] < NAMED_KEEP}
-        # Seen before its transcript named it: that session's now.
-        changes = [(self._main_unclaimed.pop(p)[0], p) for p in self._named
-                   if p in self._main_unclaimed]
+        changes = []
         if now - self._last_main_obs >= (SHOWN_POLL if here or self._named else HIDDEN_POLL):
             self._last_main_obs = now
             try:
-                changes += self._main_observer.poll()
+                changes = self._main_observer.poll()
             except subprocess.CalledProcessError:
                 pass
+        # Seen before its transcript named it: that session's now, unless it has changed again
+        # since, when the first change was someone else's.
+        # ponytail: a save by hand less than a minute before the session edits that very file is
+        # drawn as the session's when the poll falls between naming and writing.
+        landed = {p for _kind, p in changes}
+        waiting = {p: self._main_unclaimed.pop(p)[0] for p in self._named
+                   if p in self._main_unclaimed}
+        changes = [(kind, p) for p, kind in waiting.items() if p not in landed] + changes
         for kind, path in changes:
             if _is_ledger_path(path):
                 continue
