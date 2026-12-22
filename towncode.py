@@ -227,7 +227,7 @@ def _browser(args):
     changed, sites = _session(args, model)
     v = town(model, rows, plat, args.layout, changed, sites)
     name = os.path.basename(os.path.realpath(args.path))
-    site = webserve.Site(townjson.town(v.m, v.roads, v.describe, repo=name),
+    site = webserve.Site(townjson.town(v.m, v.roads, v.describe, repo=name, model=v.model),
                          partial(townjson.selection, v.m, v.roads, v.model))
     return webserve.serve(site, port=args.port, open_browser=not args.no_open)
 
@@ -295,7 +295,7 @@ def _watch_live(args, *, home="~", survey_dir=None, clock=time.monotonic, watch_
         def build_town(lt):
             v = viewer.Viewer(lt.m, lt.roads, lt.model, lt.found)
             return (townjson.town(lt.m, lt.roads, v.describe, repo=repo_name,
-                                  version=lt.version, live=True),
+                                  version=lt.version, live=True, model=lt.model),
                     partial(townjson.selection, lt.m, lt.roads, lt.model))
 
         site = webserve.LiveSite(*build_town(live))

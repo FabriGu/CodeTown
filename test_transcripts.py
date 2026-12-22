@@ -283,20 +283,21 @@ class MainCheckoutSessionTest(unittest.TestCase):
         error = {"type": "user", "message": {"content": [{
             "type": "tool_result", "is_error": True,
             "content": "Exit code 1\nTraceback:\n  File \"" + os.path.join(self.main, "hub/b.py")
-                       + "\", line 1\nhub/a.py:3: error: no.txt"}]}}
+                       + "\", line 1\nValueError: bad\nhub/a.py:3: error: no.txt"}]}}
         fine = {"type": "user", "message": {"content": [{
             "type": "tool_result", "content": "hub/a.py all good"}]}}
         with open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps(fine) + "\n" + json.dumps(error) + "\n")
         self.clock.advance(1)
         self.w.poll()
-        self.assertEqual(["hub/a.py", "hub/b.py"], self.w.state().broken)
+        self.assertEqual({"hub/a.py": "hub/a.py:3: error: no.txt",
+                          "hub/b.py": "ValueError: bad"}, self.w.state().broken)
         self._write(self.main, "hub/b.py", 1)
         self._changes()
-        self.assertEqual(["hub/a.py"], self.w.state().broken, "the edit puts b out")
+        self.assertEqual(["hub/a.py"], list(self.w.state().broken), "the edit puts b out")
         self.clock.advance(watch.BROKEN_FOR)
         self.w.poll()
-        self.assertEqual([], self.w.state().broken, "and nothing burns forever")
+        self.assertEqual({}, self.w.state().broken, "and nothing burns forever")
 
     def test_an_editor_with_no_session_is_not_drawn(self):
         self._write(self.main, "hub/b.py", 0)
@@ -443,6 +444,22 @@ class MainCheckoutSessionTest(unittest.TestCase):
         self.assertEqual([("edit", "hub/a.py", "w1")],
                          [(e.kind, e.path, e.agent.worktree) for e in changes])
         self.assertFalse(any(a.agent.team == "main" for a in self.w.state().agents))
+
+    def test_work_left_in_a_worktree_is_not_going_on(self):
+        self._write(self.wt, "hub/a.py", -watch.QUIET_AFTER - 60)
+        w = watch.Watch(self.main, home=self.home, clock=self.clock, survey_dir=self.survey)
+        self.addCleanup(w.close)
+        self.assertEqual([("w1", "quiet")],
+                         [(a.agent.worktree, a.status) for a in w.state().agents])
+        w.poll()
+        self._write(self.wt, "hub/a.py", 0)
+        self.clock.advance(watch.HIDDEN_POLL)
+        w.poll()
+        self.assertEqual(["working"], [a.status for a in w.state().agents])
+        self._write(self.wt, "hub/a.py", -watch.ACTIVE_SECONDS - 60)
+        w = watch.Watch(self.main, home=self.home, clock=self.clock, survey_dir=self.survey)
+        self.addCleanup(w.close)
+        self.assertEqual([], w.state().agents, "and after two hours nobody stands there")
 
     def test_both(self):
         self._session("s3", use("Read", file_path=os.path.join(self.main, "hub/a.py")))

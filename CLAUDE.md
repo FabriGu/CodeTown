@@ -1,7 +1,9 @@
 # CodeTown
 
 Draws a git repository as an isometric town, in the terminal and live in 3D in the browser.
-**Status: active** (polish; the code is far along, about 60 test files).
+**Status: active** (polish; about 60 test files). The newest look is on `visual/ports`, which holds
+`revamp/2026-12` and `visual/island`; on top of it, in order: `fix/live-signals`, then
+`studio/level-up`. `main` is behind all of them until Fabri OKs the merge.
 
 ## Run
 
@@ -87,3 +89,4 @@ python3 scripts/portshot.py REPO OUT_DIR [--index 0,5]   # same-camera port clos
 - `docs/superpowers/specs/2026-10-02-towncode-watch-3d-design.md`: the browser view's design.
 - `docs/superpowers/specs/2026-10-01-towncode-watch-design.md`: watch, agents, events.
 - `progress/TARGET.md`, `progress/LOG.md`, `REVAMP-REPORT.md`: the 2026-12 polish round.
+- `PLAN-ports.md`, `PLAN-studio.md`: the boathouses; the studio round, ranked, with what was left.

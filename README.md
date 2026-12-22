@@ -73,7 +73,8 @@ python3 towncode.py watch PATH --browser [--port N] [--no-open]
 
 `watch --browser` watches PATH's agents in the 3D town: each agent is a Clawd walking to the file
 it's editing, with scaffolding on the buildings it is editing now, dug foundations for new files,
-flags for finished tasks, and the town rebuilt after a merge. A Clawd has an orange marker over its head, visits each
+flags for finished tasks, and the town rebuilt after a merge. The count at the top is of agents that changed something in the last
+5 minutes; quieter ones wait uncounted, and after 2 hours they leave the town. A Clawd has an orange marker over its head, visits each
 building it changes in turn, hammers there, and walks back to Town Hall after 8 quiet seconds.
 Districts carry their folder names and the tallest buildings their file names. The camera follows
 the newest activity, keeping the Clawd and where it is heading in shot, and returns to the whole
@@ -114,7 +115,11 @@ floating rocks are decoration and mean nothing. What does mean something:
 
 Click a building to see what the terminal inspector says about it. The roads it uses turn blue,
 the roads that use it turn pink, its roof turns white, and the rest of the town dims. `Esc`
-clears the selection.
+clears the selection. The inspector also says how long ago the building was last committed and,
+if a failed command set it on fire, what that failure said.
+
+`/` finds a building by file name or path, selects it and flies there; `0` hands the camera back.
+`?` opens a key to what everything in the town means.
 
 The server answers this machine only and never changes the repository. Every colour and size is
 in `web/look.js`. `python3 smoke_web.py [REPO]` is a browser check you run by hand; it needs

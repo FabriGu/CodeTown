@@ -143,6 +143,8 @@ export const CAMERA = {
   // Following a Clawd: follow_distance tiles back when it stands, plus follow_spread tiles for
   // each tile between it and where it is walking, so both stay in shot.
   follow_ease: 2.2, follow_distance: 26, follow_spread: 1.5,
+  // Flying to a building stands at least this many of its heights back, so its roof is in shot.
+  find_heights: 4,
   // How much of the island's rock (0 none, 1 down to its point) the first frame keeps in view.
   show_depth: 0.45,
 };

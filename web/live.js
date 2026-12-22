@@ -85,15 +85,16 @@ export function userMoved(mode) {
 }
 
 // The building a typed name means: the exact path, else a file name that starts with it, else
-// any path that has it, shortest first. null when nothing does.
-export function findBuilding(paths, typed) {
+// any path that has it, shortest first. A building of several files answers to each. null when
+// nothing matches.
+export function findBuilding(buildings, typed) {
   const want = typed.trim().toLowerCase();
   if (!want) return null;
   const rank = (path) => {
     const p = path.toLowerCase(), name = p.split("/").pop();
     return p === want ? 0 : name === want ? 1 : name.startsWith(want) ? 2 : p.includes(want) ? 3 : 4;
   };
-  return paths.map((p) => [rank(p), p.length, p]).filter(([r]) => r < 4)
+  return buildings.flatMap((b) => [b.path, ...(b.members || [])].map((p) => [rank(p), p.length, b.path])).filter(([r]) => r < 4)
     .sort((a, b) => a[0] - b[0] || a[1] - b[1] || (a[2] < b[2] ? -1 : 1))[0]?.[2] ?? null;
 }
 

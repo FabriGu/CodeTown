@@ -645,9 +645,9 @@ class Watch:
             view = self._branch_views.get(wt.name)
             if view and (view.latest_path or view.diff_stats != (0, 0)):
                 # As recent as its newest changed file: work left there last week isn't going on.
-                m = _path_mtime(wt.path, view.latest_path) if view.latest_path else None
                 now = self.clock.time()
-                self._recent[wt.name] = now if m is None else min(now, m)
+                self._recent[wt.name] = min(now, self._path_change_time(wt, view.latest_path)
+                                            if view.latest_path else now)
 
     def _apply_ledger(self, wt, kind, agent_id):
         if kind == "start":

@@ -25,11 +25,14 @@ canvas { display: block; }
 #labels .label.place { color: rgb(200, 200, 210); background: rgba(14, 18, 32, 0.6); }
 #labels .label.clawd { font-size: 13px; font-weight: bold; color: rgb(255, 255, 255);
   background: rgba(196, 84, 44, 0.95); margin-top: -4px; }
+#labels .label.selected { font-size: 13px; font-weight: bold; color: rgb(14, 18, 32);
+  background: rgb(250, 250, 250); }
 #labels .label.hall { font-size: 13px; font-weight: bold; color: rgb(255, 250, 215);
   background: rgba(14, 18, 32, 0.85); border-bottom: 3px solid rgb(255, 92, 40); }
 #labels .label.district { padding: 2px 8px 2px 6px; font-size: 13px; font-weight: bold;
   color: rgb(255, 255, 255); background: rgba(14, 18, 32, 0.8); border-left: 5px solid; }
 #labels .label.building { font-size: 11px; color: rgb(226, 226, 232); background: rgba(14, 18, 32, 0.55); }
+#status, #inspector, #find, #key { z-index: 1; }   /* above the labels */
 #find, #key { position: fixed; padding: 10px 12px; background: rgba(14, 18, 32, 0.92);
   border: 1px solid rgba(236, 246, 255, 0.25); border-radius: 6px; }
 #find { top: 30%; left: 50%; transform: translateX(-50%); width: 420px; max-width: calc(100% - 48px); }

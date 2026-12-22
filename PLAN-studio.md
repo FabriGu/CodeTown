@@ -1,6 +1,6 @@
 # Studio round (2026-12-22, branch studio/level-up)
 
-Six chairs looked at the running town on CodeTown, rsvpnano and auto_podcast. Ranked by how much
+Six chairs (one Claude session taking each in turn) looked at the running town on CodeTown, rsvpnano and auto_podcast. Ranked by how much
 a user gains for the size of the change.
 
 | # | Chair | What is wrong, as seen | Change |
@@ -11,6 +11,10 @@ a user gains for the size of the change.
 | 4 | Power user | No way to find a file in a town of 200 buildings | `/` finds a building, selects it and flies there |
 | 5 | Product | Age, fire, amber and scaffolding are explained only in the README | `?` opens a key to the town |
 | 6 | Data viz | Age is drawn but never stated | The inspector says "old: last commit 200 days ago" |
+| 7 | Environment artist | The first frame makes room for the empty corners of a box, so the island fills half the screen | Fit the real tiles and roofs: about 90% of the width |
+| 8 | QA | Labels draw over the status card and the inspector; the browser never got the files inside a multi-file building | Panels above labels; the server sends them, so `/` finds `App.cpp` in `App.h`'s building |
+
+All eight are done. Pictures: `progress/studio/`.
 
 Not now:
 

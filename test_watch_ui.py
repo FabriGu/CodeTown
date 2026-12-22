@@ -211,3 +211,20 @@ class WatchUiTest(unittest.TestCase):
         self.assertLessEqual(len(building_labels), 8)
         taken = watch_ui.clawd_taken_cells(scene, c.clawds(), {"world": 0})
         labels.place(reqs, scene.fb.w, scene.fb.h, taken)
+
+
+class HonestStatusTest(unittest.TestCase):
+    def test_quiet_agents_are_not_counted(self):
+        def at(name, status):
+            return watch.AgentState(Agent(name, "implementer", name, name), status, None)
+        state = watch.WatchState(agents=[at("w1", "working"), at("w2", "quiet")])
+        self.assertEqual("r: 1 agent: w1. main at abc1234",
+                         watch_ui.line1("r", state, "abc12345", 2))
+        state = watch.WatchState(agents=[at("w2", "quiet")])
+        self.assertIn("no agents working", watch_ui.line1("r", state, "abc12345", 2))
+
+    def test_burning_names_two_and_counts_the_rest(self):
+        self.assertEqual("", watch_ui.burning(watch.WatchState()))
+        state = watch.WatchState(broken={"hub/a.py": "x", "b.py": "y", "c.py": "z"})
+        self.assertEqual(" On fire: a.py, b.py +1", watch_ui.burning(state))
+

@@ -78,7 +78,7 @@ test("keys: digits follow, 0 is auto, moving the camera pauses, a gone Clawd end
 test("the legend lists follow numbers and the mode", () => {
   const live = L.applyState({ t: 0, version: 1, clawds: [walker, { ...walker, id: "b", follow: 2, team: "render" }, { ...walker, id: "o", follow: null, team: null }], scaffold: {}, sites: [], flags: [], status: ["", ""], camera: null });
   assert.equal(L.legend(live, L.AUTO),
-    "0 auto  1 world  2 render  ·  drag orbit  scroll zoom  click inspect  Esc clear   [auto]");
+    "0 auto  1 world  2 render  ·  / find  ? key  drag orbit  scroll zoom  click inspect  Esc clear   [auto]");
   assert.ok(L.legend(live, L.follow(2)).endsWith("[following 2]"));
   assert.ok(L.legend(live, L.PAUSED).endsWith("[paused, 0 resumes]"));
 });
@@ -246,4 +246,21 @@ test("restingAtHall is a Clawd standing within reach of Town Hall, not one walki
   assert.equal(L.restingAtHall({ pose: "hop", tile: [10, 10] }, [10, 10]), false);
   assert.equal(L.restingAtHall({ pose: "idle", tile: [14, 10] }, [10, 10]), false);
   assert.equal(L.restingAtHall({ pose: "idle", tile: [10, 10] }, null), false);
+});
+
+test("a typed name finds the building it most likely means", () => {
+  const paths = ["src/app/watch.py", "watch.py", "src/watch_ui.py", "docs/a.md"].map((path) => ({ path }));
+  paths.push({ path: "src/App", members: ["src/App.cpp", "src/App.h"] });
+  assert.equal(L.findBuilding(paths, "app.h"), "src/App");
+  assert.equal(L.findBuilding(paths, "watch.py"), "watch.py");
+  assert.equal(L.findBuilding(paths, " Watch_ "), "src/watch_ui.py");
+  assert.equal(L.findBuilding(paths, "app/"), "src/app/watch.py");
+  assert.equal(L.findBuilding(paths, "nope"), null);
+  assert.equal(L.findBuilding(paths, "  "), null);
+});
+
+test("the inspector says how old a building is", () => {
+  assert.equal(L.ageLine({ age: "old", age_days: 200 }), "old: last commit 200 days ago");
+  assert.equal(L.ageLine({ age: "fresh", age_days: 1 }), "fresh: last commit 1 day ago");
+  assert.match(L.ageLine({ age: "fresh", age_days: 0 }), /^fresh/);
 });

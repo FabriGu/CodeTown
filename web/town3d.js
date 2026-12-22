@@ -742,6 +742,12 @@ function placeLabels(camera, controls) {
     const [hx, hz] = view.doc.hall;
     want("hall", "label hall", "Town Hall", [hx + 0.5, LOOK.HALL.height, hz + 0.5]);
   }
+  const path = view.selected?.path;
+  if (path) {
+    const [x, z, size] = view.selected.lot, top = view.selected.tiers.at(-1).z1;
+    want("selected", "label selected", path.split("/").pop(),
+      [x + size / 2, px(top + LOOK.ROOF_PX) + LOOK.LABEL.lift, z + size / 2]);
+  }
   if (view.live?.scaffold && view.centres) {
     for (const path of L.nearestScaffold(view.live.scaffold, view.centres,
       [controls.target.x, controls.target.z], LOOK.LABEL.max_scaffold)) {
@@ -753,7 +759,7 @@ function placeLabels(camera, controls) {
   if (view.places) {
     for (const d of view.places.districts) want(d.key, "label district", d.text, d.at, null, d.tint);
     for (const b of view.places.buildings) {
-      if (!scaffolded.has(b.path)) want(b.key, "label building", b.text, b.at, LOOK.LABEL.fade);
+      if (!scaffolded.has(b.path) && b.path !== path) want(b.key, "label building", b.text, b.at, LOOK.LABEL.fade);
     }
   }
   const keep = L.uncrowded(wanted);
@@ -776,7 +782,9 @@ function followCamera(camera, controls, dt) {
   if (view.flight) {
     glide(camera, controls, dt, view.flight);
     const left = Math.hypot(controls.target.x - view.flight.x, controls.target.z - view.flight.z);
-    if (left < 0.1) view.flight = null;
+    const short = Math.abs(camera.position.distanceTo(controls.target)
+      - Math.min(view.flight.distance, controls.maxDistance));
+    if (left < 0.1 && short < 0.1) view.flight = null;
     return;
   }
   if (!view.live || view.mode.kind === "paused") return;
@@ -1172,52 +1180,41 @@ function clampTarget(t) {
 
 // The box around everything built: buildings to their roofs, warehouses and Town Hall. The land
 // is often much bigger than the town on it, and an empty field makes a poor first frame.
-function townBounds(doc) {
-  const box = new THREE.Box3();
+// Every point the first frame must show: each building's foot and roof, each warehouse, Town Hall,
+// the land, and the top of the rock below it. Points, not the box around them: that box has empty
+// corners at roof height, and making room for those left the town small.
+function townPoints(doc) {
+  const points = [];
   const grow = ([x, z, size], top) => {
-    box.expandByPoint(world.set(x, 0, z));
-    box.expandByPoint(world.set(x + size, top, z + size));
+    for (const [px_, pz] of [[x, z], [x + size, z], [x, z + size], [x + size, z + size]]) {
+      points.push(new THREE.Vector3(px_, 0, pz), new THREE.Vector3(px_, top, pz));
+    }
   };
   for (const b of doc.buildings) grow(b.lot, px(b.tiers[b.tiers.length - 1].z1 + LOOK.ROOF_PX));
   for (const w of doc.warehouses) grow(w.lot, LOOK.WAREHOUSE.top);
   if (doc.hall) grow([doc.hall[0], doc.hall[1], 1], LOOK.HALL.height);
-  if (box.isEmpty()) grow([0, 0, Math.max(...doc.size)], 0);
-  // The island is the picture too: its land and the top of the rock below it stay in frame.
-  const land = doc.isle.land, xs = [], zs = [];
-  for (const k of land) {
-    const [x, z] = k.split(",").map(Number);
-    xs.push(x);
-    zs.push(z);
-  }
-  if (xs.length) {
-    const x0 = Math.min(...xs), x1 = Math.max(...xs) + 1, z0 = Math.min(...zs), z1 = Math.max(...zs) + 1;
-    box.expandByPoint(world.set(x0, 0, z0));
-    box.expandByPoint(world.set(x1, 0, z1));
-    box.expandByPoint(world.set((x0 + x1) / 2, -doc.isle.depth * LOOK.CAMERA.show_depth, (z0 + z1) / 2));
-  }
-  return box;
+  for (const k of doc.isle.land) grow([...k.split(",").map(Number), 1], 0);
+  if (!points.length) grow([0, 0, Math.max(...doc.size)], 0);
+  const mid = new THREE.Box3().setFromPoints(points).getCenter(new THREE.Vector3());
+  points.push(mid.setY(-doc.isle.depth * LOOK.CAMERA.show_depth));
+  return points;
 }
 
-// The nearest the camera can stand, looking at the middle of box from the starting angle, with
-// the whole box inside CAMERA.frame of the screen (and clear of the status strip at the top).
-function frameTown(camera, box) {
+// The nearest the camera can stand, looking at the middle of points from the starting angle, with
+// all of them inside CAMERA.frame of the screen (and clear of the status strip at the top).
+function frameTown(camera, points) {
   const C = LOOK.CAMERA, [fx, fy] = C.frame;
   const elevation = THREE.MathUtils.degToRad(C.elevation_deg);
   const azimuth = THREE.MathUtils.degToRad(C.azimuth_deg);
+  const box = new THREE.Box3().setFromPoints(points);
   const target = box.getCenter(new THREE.Vector3()).setY(0);
   const dir = new THREE.Vector3(Math.cos(elevation) * Math.sin(azimuth), Math.sin(elevation),
     Math.cos(elevation) * Math.cos(azimuth));
-  const corners = [];
-  for (const x of [box.min.x, box.max.x]) {
-    for (const y of [box.min.y, box.max.y]) {
-      for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z));
-    }
-  }
   const fits = (d) => {
     camera.position.copy(target).addScaledVector(dir, d);
     camera.lookAt(target);
     camera.updateMatrixWorld();
-    return corners.every((c) => {
+    return points.every((c) => {
       proj.copy(c).project(camera);
       return Math.abs(proj.x) <= fx && proj.y <= fy[1] && proj.y >= fy[0] && proj.z < 1;
     });
@@ -1237,7 +1234,7 @@ function makeCamera(doc, canvas) {
   const camera = new THREE.PerspectiveCamera(C.fov, window.innerWidth / window.innerHeight, 0.1,
     span * 10);
   const controls = new OrbitControls(camera, canvas);
-  controls.target.copy(frameTown(camera, townBounds(doc)));
+  controls.target.copy(frameTown(camera, townPoints(doc)));
   view.home = { x: controls.target.x, z: controls.target.z,
     distance: camera.position.distanceTo(controls.target) };
   controls.enableDamping = true;
@@ -1357,8 +1354,9 @@ function pickable(canvas, camera, meshesOf) {
 
 // Select a building and fly to it, close enough to read. The camera stays there until "0".
 function goTo(path) {
-  const [x, z] = view.centres.get(path);
-  view.flight = { x, z, distance: LOOK.CAMERA.follow_distance };
+  const [x, z] = view.centres.get(path), C = LOOK.CAMERA;
+  const roof = px(view.doc.buildings.find((b) => b.path === path).tiers.at(-1).z1 + LOOK.ROOF_PX);
+  view.flight = { x, z, distance: Math.max(C.follow_distance, roof * C.find_heights) };
   view.mode = L.PAUSED;
   refreshLegend();
   return town3d.select(path);
@@ -1372,6 +1370,7 @@ function openFind(open) {
   $("find-paths").replaceChildren(...view.doc.buildings.map((b) => {
     const option = document.createElement("option");
     option.value = b.path;
+    if (b.members.length) option.label = b.members.join(" ");
     return option;
   }));
   $("find-text").focus();
@@ -1381,7 +1380,7 @@ function wireFind() {
   $("find").addEventListener("submit", (e) => {
     e.preventDefault();
     const typed = $("find-text").value;
-    const path = L.findBuilding(view.doc.buildings.map((b) => b.path), typed);
+    const path = L.findBuilding(view.doc.buildings, typed);
     if (!path) {
       $("find-miss").textContent = typed.trim() ? `No building matches ${typed.trim()}` : "";
       return;
