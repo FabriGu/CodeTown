@@ -116,7 +116,8 @@ def turn_state(entry):
     says nothing. Between turns a session is waiting for its user and changes no file."""
     kind = entry.get("type")
     if kind == "system":
-        return False if entry.get("subtype") == "turn_duration" else None
+        by_hand = (entry.get("compactMetadata") or {}).get("trigger") == "manual"
+        return False if entry.get("subtype") == "turn_duration" or by_hand else None
     message = entry.get("message")
     if kind not in (None, "assistant", "user") or not isinstance(message, dict):
         return None
@@ -128,7 +129,8 @@ def turn_state(entry):
             return False
         # "<command-name>" and the like: /model and friends run no turn. One that does is
         # followed by an assistant entry.
-        if entry.get("isMeta") or any(t.startswith("<") for t in texts):
+        # A compacted conversation's summary is not the user speaking either.
+        if entry.get("isMeta") or entry.get("isCompactSummary") or any(t.startswith("<") for t in texts):
             return None
         return True
     return message.get("stop_reason") in (None, "tool_use", "pause_turn")
@@ -141,15 +143,16 @@ FAILURES = re.compile("|".join((
     r"File \"([^\"\n]+)\", line \d+",                                  # Python traceback
     rf"\bat (?:[^\n(]*\()?(?:file://)?({_FILE}):\d+:\d+",             # JavaScript stack
     rf"^(?:file://)?(/{_FILE}):\d+$",                                  # Node syntax error
-    rf"^\s*({_FILE})(?::\d+(?::\d+)?|\(\d+,\d+\))(?:: | - )"          # tsc, gcc, mypy, pytest
+    rf"^[ \t]*({_FILE})(?::\d+(?::\d+)?|\(\d+,\d+\))(?:: | - )"          # tsc, gcc, mypy, pytest
     r"(?:(?:fatal )?error(?: TS\d+|\[[\w-]+\])?:|\w*(?:Error|Exception)\b)",
-    r"^\s*([^\s:]+\.go):\d+:\d+: ",                                   # go build, go vet
-    rf"^error[^\n]*\n\s*--> ({_FILE}):\d+:\d+",                       # rustc
-    rf"^({_FILE})\n(?:\s+\d+:\d+\s+warning\b[^\n]*\n)*\s+\d+:\d+\s+error\b",   # eslint
-    rf"^\s*(?:FAILED|FAIL|ERROR) ({_FILE})(?=::|\s|$)",                # pytest, jest
+    r"^[ \t]*([^\s:]+\.go):\d+:\d+: ",                                   # go build, go vet
+    rf"^error[^\n]*\n[ \t]*--> ({_FILE}):\d+:\d+",                       # rustc
+    rf"^({_FILE})\n(?:[ \t]+\d+:\d+[ \t]+warning\b[^\n]*\n)*[ \t]+\d+:\d+[ \t]+error\b",   # eslint
+    rf"^[ \t]*(?:FAILED|FAIL|ERROR) ({_FILE})(?=::|\s|$)",                # pytest, jest
     rf"^({_FILE}): line \d+: ",                                        # a shell script
 )), re.M)
 LIBRARY = re.compile(r"/(?:site-packages|node_modules)/")   # in the repo's folder, not its code
+# Leading space above is [ \t]*, never \s*: that runs on over blank lines, for minutes.
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -180,7 +183,7 @@ def failure_paths(text, cwd, inside, max_paths=8):
     for match in FAILURES.finditer(text):
         word = next(g for g in match.groups() if g)
         full = os.path.normpath(os.path.join(cwd, word))
-        if (full not in out and not LIBRARY.search(full) and inside(full)
+        if ("\0" not in full and full not in out and not LIBRARY.search(full) and inside(full)
                 and os.path.isfile(full)):
             # The rest of the line it was on, unless that only says where.
             line = text[match.start():].lstrip().split("\n", 1)[0].strip()
@@ -313,12 +316,12 @@ class TranscriptTail:
         for path in session.subagent_files(self.path):
             sub = self._subagents.get(path)
             if sub is None:
+                sub = self._subagents[path] = _Subagent()
                 try:
                     if os.path.getmtime(path) < os.path.getmtime(self.path) - SUBAGENT_AGE:
-                        continue
+                        sub.offset = os.path.getsize(path)   # if it is resumed, only what is new
                 except OSError:
-                    continue
-                sub = self._subagents[path] = _Subagent()
+                    pass
             entries = sub.new_entries(path)
             if not entries:
                 continue

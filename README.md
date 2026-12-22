@@ -118,7 +118,7 @@ clears the selection.
 
 The server answers this machine only and never changes the repository. Every colour and size is
 in `web/look.js`. `python3 smoke_web.py [REPO]` is a browser check you run by hand; it needs
-`npx`.
+`npx` and a playwright-cli wrapper script, and stops at once without one (set `PWCLI` to its path).
 
 ### Languages
 
