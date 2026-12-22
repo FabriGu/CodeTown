@@ -1,6 +1,7 @@
 # Revamp report, 2026-12-20
 
-Branch `revamp/2026-12`, off `main` at b225de2. Not pushed.
+Branch `revamp/2026-12`, off `main` at b225de2. Pushed since (2026-12-20); `visual/island` and
+`visual/ports` build on it and carry it.
 
 Look at `progress/FINAL.png` (before on top, after below, same three repos) and
 `progress/demo.mp4` (39 s). The demo is a real `claude -p` session editing three files in a
@@ -96,7 +97,7 @@ of PATH.
    figure too? It is a real feature in `watch.py`, not polish, so I left it.
 2. **Taste calls to confirm or revert**, each one value: `HOME_AFTER = 8.0` in `crowd.py` (it was
    "never"), `DITHER.levels: 32` in `web/look.js` (was 12), `CLAWD.voxel: 0.11` (was 0.08).
-3. **Push.** Nothing is pushed. `progress/` adds about 19 MB of images and video to the repo.
+3. ~~**Push.**~~ Done: this branch, `visual/island` and `visual/ports` are on origin. `progress/` adds about 19 MB of images and video to the repo.
 
 ## ~/codeTown (the older copy)
 

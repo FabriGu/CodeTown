@@ -13,7 +13,7 @@
 - [x] 8. Ambient townsfolk (`progress/18-folk/`)
 - [x] 9. Chunkier pixel pass (`progress/19-pixel/`)
 - [x] 10. Proof (after merging origin/revamp/2026-12): ISLAND.png, ISLAND-rsvpnano.png, BEFORE-AFTER-island.png, demo-island.mp4 + gif (< 4 MB)
-- [ ] 11. Report, README, push `visual/island`
+- [x] 11. Report, README, push `visual/island` (on origin at 3d670a8)
 
 ## Ports (PLAN-ports.md, branch visual/ports)
 

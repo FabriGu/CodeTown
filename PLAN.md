@@ -1,4 +1,6 @@
-# Round 3: the floating island
+# Round 3: the floating island (done, 2026-12-21)
+
+Kept for its locked decisions. The ports round after it is `PLAN-ports.md`.
 
 Worktree `~/Projects/CodeTown-island`, branch `visual/island` off `revamp/2026-12` at 513ff0f.
 Goal: the browser town is obviously different at first glance. Look first, smallest diffs, no
