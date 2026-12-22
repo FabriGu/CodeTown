@@ -470,8 +470,8 @@ class Watch:
             impl = self._implementer(wt)
             if self._open_briefs.get(wt.name) or self._latest_path.get(impl.id):
                 status = ("waiting" if impl.id not in self._latest_path else
-                          "working" if self._ledger_open(wt) or self.clock.time()
-                          - self._recent.get(wt.name, 0) < QUIET_AFTER else "quiet")
+                          "working" if self.clock.time() - self._recent.get(wt.name, 0)
+                          < QUIET_AFTER else "quiet")
                 agents.append(AgentState(impl, status, self._latest_path.get(impl.id)))
             for stem in self._open_reviews.get(wt.name, ()):
                 rev = self._agent(f"{wt.name}/{stem}", "reviewer", wt)
@@ -646,8 +646,11 @@ class Watch:
             if view and (view.latest_path or view.diff_stats != (0, 0)):
                 # As recent as its newest changed file: work left there last week isn't going on.
                 now = self.clock.time()
-                self._recent[wt.name] = min(now, self._path_change_time(wt, view.latest_path)
-                                            if view.latest_path else now)
+                if view.latest_path:
+                    when = self._path_change_time(wt, view.latest_path)
+                else:   # only deletions, which leave no file to ask: its last commit
+                    when = float(_git_safe(wt.path, "log", "-1", "--format=%ct") or 0)
+                self._recent[wt.name] = min(now, when)
 
     def _apply_ledger(self, wt, kind, agent_id):
         if kind == "start":

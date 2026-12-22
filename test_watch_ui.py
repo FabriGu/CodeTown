@@ -217,7 +217,8 @@ class HonestStatusTest(unittest.TestCase):
     def test_quiet_agents_are_not_counted(self):
         def at(name, status):
             return watch.AgentState(Agent(name, "implementer", name, name), status, None)
-        state = watch.WatchState(agents=[at("w1", "working"), at("w2", "quiet")])
+        state = watch.WatchState(agents=[at("w1", "working"), at("w2", "quiet"),
+                                         at("w3", "waiting")])
         self.assertEqual("r: 1 agent: w1. main at abc1234",
                          watch_ui.line1("r", state, "abc12345", 2))
         state = watch.WatchState(agents=[at("w2", "quiet")])

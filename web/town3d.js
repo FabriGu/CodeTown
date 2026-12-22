@@ -1408,6 +1408,7 @@ function wire(renderer, camera) {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "Escape") {
       $("key").hidden = true;
+      openFind(false);
       clear();
     } else if (e.key === "?") $("key").hidden = !$("key").hidden;
     else if (e.key === "/") {

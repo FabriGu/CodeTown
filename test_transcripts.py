@@ -555,6 +555,19 @@ class FailurePathsTest(unittest.TestCase):
                 ("hub/b.ts\n  1:1  warning  x\n  3:5  error  y", "hub/b.ts")):
             self.assertEqual([want], self._named(text), text)
 
+    def test_why_is_the_error_not_the_place(self):
+        at = f"    at run ({self.root}/hub/b.ts:3:5)"
+        for text, why in (
+                ('  File "hub/a.py", line 3\n    f()\nValueError: hot', "ValueError: hot"),
+                (f"Error: old\n\nTypeError: x is not a function\n{at}\nRangeError: later",
+                 "TypeError: x is not a function"),
+                (at, at.strip()),
+                ("hub/b.ts\n  1:1  warning  x\n  3:5  error  y is unused", "3:5  error  y is unused"),
+                ("error[E0308]: mismatched\n --> hub/b.ts:3:5", "--> hub/b.ts:3:5"),
+                ("hub/a.py:3: error: no", "hub/a.py:3: error: no")):
+            got = transcripts.failure_paths(text, self.root, lambda p: p.startswith(self.root))
+            self.assertEqual([why], list(got.values()), text)
+
     def test_files_only_mentioned(self):
         for text in ("hub/a.py\nhub/b.ts", " M hub/a.py", "hub/a.py:3:    error = 1",
                      "hub/a.py:3: raise error", "ls: hub/a.py: No such file or directory",

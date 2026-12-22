@@ -99,7 +99,7 @@ def line1(repo_name, state, main_tip, worktree_count, *, resurvey_error=None, mi
         return "main is mid-merge"
     if not state.agents:
         return _quiet(repo_name, worktree_count)
-    active = [a for a in state.agents if a.status != "quiet"]
+    active = [a for a in state.agents if a.status not in ("quiet", "waiting")]
     if not active:
         return _quiet(repo_name, worktree_count)
     teams = _team_line(active)

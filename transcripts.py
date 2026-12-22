@@ -185,11 +185,16 @@ def failure_paths(text, cwd, inside, max_paths=8):
         full = os.path.normpath(os.path.join(cwd, word))
         if ("\0" not in full and full not in out and not LIBRARY.search(full) and inside(full)
                 and os.path.isfile(full)):
-            # The rest of the line it was on, unless that only says where.
-            line = text[match.start():].lstrip().split("\n", 1)[0].strip()
-            raised = RAISED.search(text, match.end())
-            where = match.group(1) or match.group(2) or match.group(3)
-            out[full] = (raised.group(0) if where and raised else line)[:WHY_CHARS]
+            # The line the match ends on, unless that only says where: Python names the error
+            # after its frames, a JavaScript stack before them.
+            start = text.rfind("\n", 0, match.end()) + 1
+            line = text[start:].split("\n", 1)[0].strip()
+            raised = None
+            if match.group(1) or match.group(3):
+                raised = RAISED.search(text, match.end())
+            elif match.group(2):
+                raised = next(reversed(list(RAISED.finditer(text, 0, match.start()))), None)
+            out[full] = (raised.group(0) if raised else line)[:WHY_CHARS]
             if len(out) >= max_paths:
                 break
     return out
