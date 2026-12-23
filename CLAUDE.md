@@ -1,9 +1,9 @@
 # CodeTown
 
 Draws a git repository as an isometric town, in the terminal and live in 3D in the browser.
-**Status: active** (polish; about 60 test files). The newest look is on `visual/ports`, which holds
-`revamp/2026-12` and `visual/island`; on top of it, in order: `fix/live-signals`, then
-`studio/level-up`. `main` is behind all of them until Fabri OKs the merge.
+**Status: active** (polish; about 60 test files). `main` has everything as of
+2026-12-23: the revamp, the island, the ports (`visual/ports`), live signals and the studio round.
+Branch new work off `main`.
 
 ## Run
 
